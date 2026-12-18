@@ -3,11 +3,11 @@ if [[ $EUID -ne 0 ]]; then echo "Ejecuta como root"; exit 1; fi
 export DEBIAN_FRONTEND=noninteractive
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 OXGI_LOGO="OXGI - VPS"
-OXGI_LOGO_LINE_1='  ___  __  __  ____ ___       __    __ _ ___ _ ____'
-OXGI_LOGO_LINE_2=' / _ \ \/ / / ___|_ \_|       \ \  /  /  |  _ \ |  ___|'
-OXGI_LOGO_LINE_3='| | | | \  / | |  _ | |   ___   \ V  /   | |_)  |___ \'
-OXGI_LOGO_LINE_4='| |_| | /  \ | |_| || |  |___|   \  /    |  __/ ___) |'
-OXGI_LOGO_LINE_5=' \___/ /_/ \_\ \____|___|          V     |_|   |____/'
+OXGI_LOGO_LINE_1='  ___  __  __  ____ ___       __   __ ____  _____'
+OXGI_LOGO_LINE_2=' / _ \ \/ / / ___|_ \_|       \ \ / /|  _ \|  ___|'
+OXGI_LOGO_LINE_3='| | | | \  / | |  _ | |   ___   \ V / | |_) |___ \'
+OXGI_LOGO_LINE_4='| |_| | /  \ | |_| || |  |___|   | |  |  __/ ___) |'
+OXGI_LOGO_LINE_5=' \___/ /_/ \_\ \____|___|          |_|  |_|   |____/'
 OXGI_COLOR_RESET=$'\033[0m'
 OXGI_COLOR_BOLD=$'\033[1m'
 OXGI_COLOR_LINE=$'\033[38;5;63m'
@@ -32,6 +32,7 @@ ui_logo() {
 clear() { command clear; ui_logo; }
 
 ui_menu_start() {
+    trap 'printf "\nInterrupción cancelada; regreso al menú.\n"; REPLY=""; continue' INT
     local title="$1" width=38 title_length=${#1}
     local left=$(( (width - title_length) / 2 ))
     local right=$(( width - title_length - left ))
@@ -366,6 +367,7 @@ ui_logo() {
 }
 clear() { command clear; ui_logo; }
 ui_menu_start() {
+    trap 'printf "\nInterrupción cancelada; regreso al menú.\n"; REPLY=""; continue' INT
     local title="$1" width=38 title_length=${#1}
     local left=$(( (width - title_length) / 2 ))
     local right=$(( width - title_length - left ))
