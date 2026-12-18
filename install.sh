@@ -2,7 +2,48 @@
 if [[ $EUID -ne 0 ]]; then echo "Ejecuta como root"; exit 1; fi
 export DEBIAN_FRONTEND=noninteractive
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/modules/menu-ui.sh"
+OXGI_LOGO="OXGI - VPS"
+OXGI_LOGO_LINE_1='  ___  __  __  ____ ___       __   __ ____  _____'
+OXGI_LOGO_LINE_2=' / _ \ \/ / / ___|_ \_|       \ \ / /|  _ \|  ___|'
+OXGI_LOGO_LINE_3='| | | | \  / | |  _ | |   ___   \ V / | |_) |___ \'
+OXGI_LOGO_LINE_4='| |_| | /  \ | |_| || |  |___|   | |  |  __/ ___) |'
+OXGI_LOGO_LINE_5=' \___/ /_/ \_\ \____|___|          |_|  |_|   |____/'
+OXGI_COLOR_RESET=$'\033[0m'
+OXGI_COLOR_BOLD=$'\033[1m'
+OXGI_COLOR_LINE=$'\033[38;5;63m'
+OXGI_COLOR_BRAND_BG=$'\033[41m'
+OXGI_COLOR_BRAND_FG=$'\033[97m'
+OXGI_COLOR_GREEN=$'\033[38;5;46m'
+OXGI_COLOR_RED=$'\033[38;5;196m'
+OXGI_COLOR_YELLOW=$'\033[38;5;226m'
+OXGI_COLOR_CYAN=$'\033[38;5;51m'
+OXGI_COLOR_BLUE=$'\033[38;5;63m'
+OXGI_COLOR_WHITE=$'\033[38;5;255m'
+
+ui_logo() {
+    printf '%b%s%b\n' "$OXGI_COLOR_LINE" "$OXGI_LOGO_LINE_1" "$OXGI_COLOR_RESET"
+    printf '%b%s%b\n' "$OXGI_COLOR_LINE" "$OXGI_LOGO_LINE_2" "$OXGI_COLOR_RESET"
+    printf '%b%s%b\n' "$OXGI_COLOR_LINE" "$OXGI_LOGO_LINE_3" "$OXGI_COLOR_RESET"
+    printf '%b%s%b\n' "$OXGI_COLOR_LINE" "$OXGI_LOGO_LINE_4" "$OXGI_COLOR_RESET"
+    printf '%b%s%b\n' "$OXGI_COLOR_LINE" "$OXGI_LOGO_LINE_5" "$OXGI_COLOR_RESET"
+    printf '%b%b %s %b\n\n' "$OXGI_COLOR_BRAND_BG" "$OXGI_COLOR_BRAND_FG$OXGI_COLOR_BOLD" "$OXGI_LOGO" "$OXGI_COLOR_RESET"
+}
+
+clear() { command clear; ui_logo; }
+
+ui_menu_start() {
+    local title="$1" width=38 title_length=${#1}
+    local left=$(( (width - title_length) / 2 ))
+    local right=$(( width - title_length - left ))
+    clear
+    printf '%b+%*s+%b\n' "$OXGI_COLOR_CYAN" "$width" '' "$OXGI_COLOR_RESET" | tr ' ' '-'
+    printf '%b|%*s%s%*s|%b\n' "$OXGI_COLOR_CYAN" "$left" '' "$title" "$right" '' "$OXGI_COLOR_RESET"
+    printf '%b+%*s+%b\n\n' "$OXGI_COLOR_CYAN" "$width" '' "$OXGI_COLOR_RESET" | tr ' ' '-'
+}
+
+ui_menu_item() { printf '%b[%02d]%b  %s\n' "$OXGI_COLOR_CYAN" "$1" "$OXGI_COLOR_RESET" "$2"; }
+ui_menu_exit() { printf '\n%b[%02d]%b  %s\n' "$OXGI_COLOR_RED" "$1" "$OXGI_COLOR_RESET" "$2"; }
+ui_menu_prompt() { read -r -p "${1:-Option}: " REPLY; }
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
 
@@ -296,102 +337,53 @@ EOF
 systemctl enable fail2ban && systemctl restart fail2ban
 echo "0 5 * * * /sbin/reboot" | crontab -
 
-install -m 0644 "$SCRIPT_DIR/modules/menu-ui.sh" /usr/local/oxgi/modules/menu-ui.sh
-
-cat > /usr/local/oxgi/modules/oxgi.sh << 'EOFOXGI'
+cat > /usr/local/oxgi/modules/menu-ui.sh << 'EOFUI'
 #!/bin/bash
-RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
-source /usr/local/oxgi/modules/menu-ui.sh
-while true; do
+OXGI_LOGO="OXGI - VPS"
+OXGI_LOGO_LINE_1='  ___  __  __  ____ ___       __   __ ____  _____'
+OXGI_LOGO_LINE_2=' / _ \ \/ / / ___|_ \_|       \ \ / /|  _ \|  ___|'
+OXGI_LOGO_LINE_3='| | | | \  / | |  _ | |   ___   \ V / | |_) |___ \'
+OXGI_LOGO_LINE_4='| |_| | /  \ | |_| || |  |___|   | |  |  __/ ___) |'
+OXGI_LOGO_LINE_5=' \___/ /_/ \_\ \____|___|          |_|  |_|   |____/'
+OXGI_COLOR_RESET=$'\033[0m'
+OXGI_COLOR_BOLD=$'\033[1m'
+OXGI_COLOR_LINE=$'\033[38;5;63m'
+OXGI_COLOR_BRAND_BG=$'\033[41m'
+OXGI_COLOR_BRAND_FG=$'\033[97m'
+OXGI_COLOR_GREEN=$'\033[38;5;46m'
+OXGI_COLOR_RED=$'\033[38;5;196m'
+OXGI_COLOR_YELLOW=$'\033[38;5;226m'
+OXGI_COLOR_CYAN=$'\033[38;5;51m'
+OXGI_COLOR_BLUE=$'\033[38;5;63m'
+OXGI_COLOR_WHITE=$'\033[38;5;255m'
+ui_logo() {
+    printf '%b%s%b\n' "$OXGI_COLOR_LINE" "$OXGI_LOGO_LINE_1" "$OXGI_COLOR_RESET"
+    printf '%b%s%b\n' "$OXGI_COLOR_LINE" "$OXGI_LOGO_LINE_2" "$OXGI_COLOR_RESET"
+    printf '%b%s%b\n' "$OXGI_COLOR_LINE" "$OXGI_LOGO_LINE_3" "$OXGI_COLOR_RESET"
+    printf '%b%s%b\n' "$OXGI_COLOR_LINE" "$OXGI_LOGO_LINE_4" "$OXGI_COLOR_RESET"
+    printf '%b%s%b\n' "$OXGI_COLOR_LINE" "$OXGI_LOGO_LINE_5" "$OXGI_COLOR_RESET"
+    printf '%b%b %s %b\n\n' "$OXGI_COLOR_BRAND_BG" "$OXGI_COLOR_BRAND_FG$OXGI_COLOR_BOLD" "$OXGI_LOGO" "$OXGI_COLOR_RESET"
+}
+clear() { command clear; ui_logo; }
+ui_menu_start() {
+    local title="$1" width=38 title_length=${#1}
+    local left=$(( (width - title_length) / 2 ))
+    local right=$(( width - title_length - left ))
     clear
-    echo -e "${CYAN}╔════════════════════════════════════════════╗${NC}"
-    echo -e "${CYAN}║      ${GREEN}OXGI VPS MANAGER${NC}${CYAN}                    ║${NC}"
-    echo -e "${CYAN}╚════════════════════════════════════════════╝${NC}"
-    echo ""
-    echo -e "${CYAN}[01]${NC} SSH/WebSocket Users"
-    echo -e "${CYAN}[02]${NC} V2Ray Users"
-    echo -e "${CYAN}[03]${NC} Nginx"
-    echo -e "${CYAN}[04]${NC} WebSocket"
-    echo -e "${CYAN}[05]${NC} Restart All"
-    echo -e "${CYAN}[06]${NC} Services Status"
-    echo -e "${CYAN}[07]${NC} Active Ports"
-    echo -e "${CYAN}[08]${NC} System Info"
-    echo ""
-    echo -e "${RED}[00]${NC} Exit"
-    read -p "Option: " opt
-    case $opt in
-        1) bash /usr/local/oxgi/modules/users.sh ;;
-        2) bash /usr/local/oxgi/modules/v2ray.sh ;;
-        3) bash /usr/local/oxgi/modules/nginx.sh ;;
-        4) bash /usr/local/oxgi/modules/websocket.sh ;;
-        5) systemctl restart nginx ws-stunnel dropbear stunnel4 xray fail2ban; echo -e "${GREEN}Done${NC}"; read -p "ENTER..." ;;
-        6) systemctl status nginx ws-stunnel dropbear stunnel4 xray --no-pager -l; read -p "ENTER..." ;;
-        7) netstat -tlnp | grep -E ':(22|80|109|143|443|447|777|7100|7200|7300|2090|81)'; read -p "ENTER..." ;;
-        8) echo "Uptime:"; uptime; echo; free -h; echo; df -h; read -p "ENTER..." ;;
-        0) clear; exit 0 ;;
-        *) echo -e "${RED}Invalid${NC}"; sleep 1 ;;
-    esac
-done
-EOFOXGI
-chmod +x /usr/local/oxgi/modules/oxgi.sh
+    printf '%b+%*s+%b\n' "$OXGI_COLOR_CYAN" "$width" '' "$OXGI_COLOR_RESET" | tr ' ' '-'
+    printf '%b|%*s%s%*s|%b\n' "$OXGI_COLOR_CYAN" "$left" '' "$title" "$right" '' "$OXGI_COLOR_RESET"
+    printf '%b+%*s+%b\n\n' "$OXGI_COLOR_CYAN" "$width" '' "$OXGI_COLOR_RESET" | tr ' ' '-'
+}
+ui_menu_item() { printf '%b[%02d]%b  %s\n' "$OXGI_COLOR_CYAN" "$1" "$OXGI_COLOR_RESET" "$2"; }
+ui_menu_exit() { printf '\n%b[%02d]%b  %s\n' "$OXGI_COLOR_RED" "$1" "$OXGI_COLOR_RESET" "$2"; }
+ui_menu_prompt() { read -r -p "${1:-Option}: " REPLY; }
+EOFUI
+chmod 0644 /usr/local/oxgi/modules/menu-ui.sh
+
+install -m 0755 "$SCRIPT_DIR/oxgi.sh" /usr/local/oxgi/modules/oxgi.sh
 ln -sf /usr/local/oxgi/modules/oxgi.sh /usr/local/bin/oxgi
 
-cat > /usr/local/oxgi/modules/users.sh << 'EOFUSERS'
-#!/bin/bash
-RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
-source /usr/local/oxgi/modules/menu-ui.sh
-DB="/etc/oxgi/ssh_users.db"
-mkdir -p /etc/oxgi && touch "$DB"
-crear() {
-    clear; echo -e "${CYAN}CREAR USUARIO SSH${NC}\n"
-    read -p "Usuario: " user
-    [[ ! "$user" =~ ^[a-zA-Z0-9_]+$ ]] || [[ ${#user} -lt 3 ]] && { echo -e "${RED}Inválido${NC}"; read -p "ENTER"; return; }
-    id "$user" &>/dev/null && { echo -e "${RED}Existe${NC}"; read -p "ENTER"; return; }
-    read -p "Password (blank=auto): " pass
-    [[ -z "$pass" ]] && pass=$(openssl rand -base64 10 | tr -dc 'a-zA-Z0-9' | head -c8)
-    echo -e "\n[1] Minutos [2] Horas [3] Días [4] Meses [5] Años"
-    read -p "Unidad: " u
-    case $u in 1) m=60;; 2) m=3600;; 3) m=86400;; 4) m=2592000;; 5) m=31536000;; *) echo "Inválido"; return;; esac
-    read -p "Cantidad: " c
-    [[ ! "$c" =~ ^[0-9]+$ ]] && { echo "Inválido"; return; }
-    read -p "Max dispositivos: " dev
-    [[ ! "$dev" =~ ^[0-9]+$ ]] && { echo "Inválido"; return; }
-    exp=$(date -d "+$((c*m)) seconds" +"%Y-%m-%d %H:%M:%S")
-    expd=$(echo "$exp" | cut -d' ' -f1)
-    useradd -m -e "$expd" -s /bin/bash "$user"
-    echo "$user:$pass" | chpasswd
-    echo "${user}:$(date +%s):${exp}:${dev}" >> "$DB"
-    echo -e "\n${GREEN}Creado:${NC} $user | Pass: $pass | Exp: $exp | Dev: $dev"
-    read -p "ENTER"
-}
-eliminar() {
-    clear; echo -e "${CYAN}ELIMINAR USUARIO${NC}\n"
-    read -p "Usuario: " user
-    id "$user" &>/dev/null || { echo -e "${RED}No existe${NC}"; read -p "ENTER"; return; }
-    userdel -r "$user" 2>/dev/null
-    sed -i "/^${user}:/d" "$DB"
-    echo -e "${GREEN}Eliminado${NC}"; read -p "ENTER"
-}
-lista() {
-    clear; echo -e "${CYAN}USUARIOS${NC}\n"
-    [[ ! -s "$DB" ]] && { echo "Sin usuarios"; read -p "ENTER"; return; }
-    printf "%-15s %-25s %-5s\n" "USER" "EXPIRA" "DEV"
-    while IFS=':' read -r u t e d; do printf "%-15s %-25s %-5s\n" "$u" "$e" "$d"; done < "$DB"
-    read -p "ENTER"
-}
-online() {
-    clear; echo -e "${CYAN}ONLINE${NC}\n"
-    who | awk '{print $1}' | sort | uniq -c
-    read -p "ENTER"
-}
-while true; do
-    clear; echo -e "${CYAN}USER MANAGER${NC}\n"
-    echo "[1] Crear [2] Eliminar [3] Lista [4] Online [0] Salir"
-    read -p "Opción: " o
-    case $o in 1) crear;; 2) eliminar;; 3) lista;; 4) online;; 0) exit 0;; esac
-done
-EOFUSERS
-chmod +x /usr/local/oxgi/modules/users.sh
+install -m 0755 "$SCRIPT_DIR/modules/users.sh" /usr/local/oxgi/modules/users.sh
 
 # MÓDULO V2RAY CON LÓGICA EXACTA DE BLUEBLUE (Sin saltos de línea en base64)
 cat > /usr/local/oxgi/modules/v2ray.sh << 'EOFV2RAY'
