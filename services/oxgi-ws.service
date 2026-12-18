@@ -1,12 +1,12 @@
 [Unit]
-Description=OXGI WebSocket Service (Python)
+Description=OXGI SSH over WebSocket gateway
 After=network.target ssh.service
 Wants=ssh.service
 
 [Service]
 Type=simple
 User=root
-ExecStart=/usr/bin/python3 /usr/local/bin/oxgi-ws
+ExecStart=/usr/bin/python3 /usr/local/bin/ws-stunnel 2090
 Restart=on-failure
 RestartSec=5
 StandardOutput=journal

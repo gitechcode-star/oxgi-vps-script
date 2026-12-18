@@ -12,7 +12,7 @@ read -p "Username: " LOGIN
 read -p "Password: " PASSWORD
 read -p "Days Active: " EXP
 
-useradd -e `date -d "$EXP days" +"%Y-%m-%d"` -s /bin/false -M $LOGIN
+useradd -m -e `date -d "$EXP days" +"%Y-%m-%d"` -s /bin/bash "$LOGIN"
 echo -e "$PASSWORD\n$PASSWORD" | passwd $LOGIN &> /dev/null
 
 echo -e "${OKEY} Cuenta creada exitosamente!"

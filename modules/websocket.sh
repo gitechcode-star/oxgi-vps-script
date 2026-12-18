@@ -1,15 +1,21 @@
 #!/bin/bash
-RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/menu-ui.sh"
 while true; do
-    clear; echo -e "${GREEN}WEBSOCKET MANAGER${NC}\n"
-    echo "[1] Restart [2] Stop [3] Start [4] Status [5] Logs [0] Exit"
-    read -p "Option: " o
-    case $o in
-        1) systemctl restart ws-stunnel; echo "Done"; read -p "ENTER";;
-        2) systemctl stop ws-stunnel; echo "Done"; read -p "ENTER";;
-        3) systemctl start ws-stunnel; echo "Done"; read -p "ENTER";;
-        4) systemctl status ws-stunnel --no-pager; read -p "ENTER";;
-        5) journalctl -u ws-stunnel -n 30 --no-pager; read -p "ENTER";;
-        0) exit 0;;
+    ui_menu_start "WEBSOCKET MANAGER"
+    ui_menu_item 1 "Restart"
+    ui_menu_item 2 "Stop"
+    ui_menu_item 3 "Start"
+    ui_menu_item 4 "Status"
+    ui_menu_item 5 "Logs"
+    ui_menu_exit 0 "Back"
+    ui_menu_prompt
+    case $REPLY in
+        1) systemctl restart ws-stunnel; echo "Done"; read -r -p "ENTER" ;;
+        2) systemctl stop ws-stunnel; echo "Done"; read -r -p "ENTER" ;;
+        3) systemctl start ws-stunnel; echo "Done"; read -r -p "ENTER" ;;
+        4) systemctl status ws-stunnel --no-pager; read -r -p "ENTER" ;;
+        5) journalctl -u ws-stunnel -n 30 --no-pager; read -r -p "ENTER" ;;
+        0) exit 0 ;;
     esac
 done

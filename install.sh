@@ -1,6 +1,7 @@
 #!/bin/bash
 if [[ $EUID -ne 0 ]]; then echo "Ejecuta como root"; exit 1; fi
 export DEBIAN_FRONTEND=noninteractive
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
 
@@ -20,7 +21,14 @@ apt update -y && apt upgrade -y
 
 echo -e "${YELLOW}[2/10] Instalando paquetes base...${NC}"
 apt install -y nginx python3 curl wget unzip jq bc openssl net-tools \
-    screen cmake g++ make cron fail2ban vnstat certbot python3-certbot-nginx git ufw
+    screen cmake g++ make cron fail2ban vnstat certbot python3-certbot-nginx git ufw openssh-server
+mkdir -p /etc/ssh/sshd_config.d
+cat > /etc/ssh/sshd_config.d/00-oxgi.conf << 'EOFSSH'
+Port 22
+PasswordAuthentication yes
+EOFSSH
+sshd -t || { echo -e "${RED}[ERROR] Configuración SSH inválida.${NC}"; exit 1; }
+systemctl enable --now ssh
 
 # Firewall (Lógica Blueblue: Puertos específicos + UDP Custom abierto)
 echo -e "${YELLOW}[2.5/10] Configurando Firewall (IPtables/UFW)...${NC}"
@@ -119,150 +127,13 @@ EOF
 done
 
 echo -e "${YELLOW}[6/10] Instalando WebSocket...${NC}"
-cat > /usr/local/bin/ws-stunnel << 'EOFWS'
-#!/usr/bin/env python3
-import socket, threading, select, sys, time
-
-LISTENING_ADDR = '0.0.0.0'
-LISTENING_PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 2090
-PASS = ''
-BUFLEN = 4096 * 4
-TIMEOUT = 60
-DEFAULT_HOST = '127.0.0.1:22'
-RESPONSE = b'HTTP/1.1 101 Switching Protocols\r\n\r\nContent-Length: 104857600000\r\n\r\n'
-
-class Server(threading.Thread):
-    def __init__(self, host, port):
-        threading.Thread.__init__(self)
-        self.running = False
-        self.host = host
-        self.port = port
-        self.threads = []
-        self.threadsLock = threading.Lock()
-
-    def run(self):
-        self.soc = socket.socket(socket.AF_INET)
-        self.soc.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.soc.settimeout(2)
-        self.soc.bind((self.host, self.port))
-        self.soc.listen(0)
-        self.running = True
-        try:
-            while self.running:
-                try:
-                    c, addr = self.soc.accept()
-                    c.setblocking(True)
-                except socket.timeout:
-                    continue
-                conn = ConnectionHandler(c, self, addr)
-                conn.start()
-                with self.threadsLock:
-                    if self.running: self.threads.append(conn)
-        finally:
-            self.running = False
-            self.soc.close()
-
-    def close(self):
-        self.running = False
-        with self.threadsLock:
-            for c in list(self.threads): c.close()
-
-class ConnectionHandler(threading.Thread):
-    def __init__(self, socClient, server, addr):
-        threading.Thread.__init__(self)
-        self.clientClosed = False
-        self.targetClosed = True
-        self.client = socClient
-        self.server = server
-
-    def close(self):
-        try:
-            if not self.clientClosed:
-                self.client.shutdown(socket.SHUT_RDWR)
-                self.client.close()
-        except: pass
-        finally: self.clientClosed = True
-        try:
-            if not self.targetClosed:
-                self.target.shutdown(socket.SHUT_RDWR)
-                self.target.close()
-        except: pass
-        finally: self.targetClosed = True
-
-    def run(self):
-        try:
-            client_buffer = self.client.recv(BUFLEN)
-            hostPort = self.findHeader(client_buffer, b'X-Real-Host')
-            if hostPort == b'': hostPort = DEFAULT_HOST.encode()
-            passwd = self.findHeader(client_buffer, b'X-Pass')
-            if len(PASS) != 0 and passwd.decode() != PASS:
-                self.client.send(b'HTTP/1.1 400 WrongPass!\r\n\r\n')
-            else:
-                self.method_CONNECT(hostPort.decode())
-        except: pass
-        finally:
-            self.close()
-            with self.server.threadsLock:
-                if self in self.server.threads: self.server.threads.remove(self)
-
-    def findHeader(self, head, header):
-        aux = head.find(header + b': ')
-        if aux == -1: return b''
-        aux = head.find(b':', aux)
-        head = head[aux+2:]
-        aux = head.find(b'\r\n')
-        return head[:aux] if aux != -1 else b''
-
-    def connect_target(self, host):
-        i = host.find(':')
-        if i != -1:
-            port = int(host[i+1:])
-            host = host[:i]
-        else:
-            port = 22
-        self.target = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.targetClosed = False
-        self.target.connect((host, port))
-
-    def method_CONNECT(self, path):
-        self.connect_target(path)
-        self.client.sendall(RESPONSE)
-        self.doCONNECT()
-
-    def doCONNECT(self):
-        socs = [self.client, self.target]
-        count = 0
-        while True:
-            count += 1
-            (recv, _, err) = select.select(socs, [], socs, 3)
-            if err or count == TIMEOUT: break
-            if recv:
-                for in_ in recv:
-                    try:
-                        data = in_.recv(BUFLEN)
-                        if not data: break
-                        if in_ is self.target: self.client.send(data)
-                        else: self.target.sendall(data)
-                        count = 0
-                    except: break
-
-def main():
-    server = Server(LISTENING_ADDR, LISTENING_PORT)
-    server.start()
-    try:
-        while True: time.sleep(2)
-    except KeyboardInterrupt:
-        server.close()
-
-if __name__ == '__main__':
-    main()
-EOFWS
-chmod +x /usr/local/bin/ws-stunnel
+install -m 0755 "$SCRIPT_DIR/modules/ws-tunnel.py" /usr/local/bin/ws-stunnel
 
 cat > /etc/systemd/system/ws-stunnel.service << 'EOF'
 [Unit]
 Description=WebSocket Stunnel
 After=network.target ssh.service
+Wants=ssh.service
 [Service]
 Type=simple
 User=root
@@ -299,22 +170,22 @@ cat > /etc/nginx/sites-available/oxgi << EOF
 map \$http_upgrade \$connection_upgrade { default upgrade; '' close; }
 server {
     listen 80; server_name ${DOMAIN};
-    location / { proxy_pass http://127.0.0.1:2090; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_set_header Host \$host; proxy_buffering off; }
-    location /vmess { proxy_pass http://127.0.0.1:10000; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; }
-    location /vless { proxy_pass http://127.0.0.1:10001; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; }
-    location /trojan { proxy_pass http://127.0.0.1:10002; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; }
-    location /ss { proxy_pass http://127.0.0.1:10003; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; }
+    location / { proxy_pass http://127.0.0.1:2090; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_set_header Host \$host; proxy_buffering off; proxy_read_timeout 1d; proxy_send_timeout 1d; }
+    location /vmess { proxy_pass http://127.0.0.1:10000; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; proxy_read_timeout 1d; proxy_send_timeout 1d; }
+    location /vless { proxy_pass http://127.0.0.1:10001; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; proxy_read_timeout 1d; proxy_send_timeout 1d; }
+    location /trojan { proxy_pass http://127.0.0.1:10002; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; proxy_read_timeout 1d; proxy_send_timeout 1d; }
+    location /ss { proxy_pass http://127.0.0.1:10003; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; proxy_read_timeout 1d; proxy_send_timeout 1d; }
 }
 server {
-    listen 443 ssl http2; server_name ${DOMAIN};
+    listen 443 ssl; server_name ${DOMAIN};
     ssl_certificate /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
-    location / { proxy_pass http://127.0.0.1:2090; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_set_header Host \$host; proxy_buffering off; }
-    location /vmess { proxy_pass http://127.0.0.1:10000; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; }
-    location /vless { proxy_pass http://127.0.0.1:10001; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; }
-    location /trojan { proxy_pass http://127.0.0.1:10002; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; }
-    location /ss { proxy_pass http://127.0.0.1:10003; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; }
+    location / { proxy_pass http://127.0.0.1:2090; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_set_header Host \$host; proxy_buffering off; proxy_read_timeout 1d; proxy_send_timeout 1d; }
+    location /vmess { proxy_pass http://127.0.0.1:10000; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; proxy_read_timeout 1d; proxy_send_timeout 1d; }
+    location /vless { proxy_pass http://127.0.0.1:10001; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; proxy_read_timeout 1d; proxy_send_timeout 1d; }
+    location /trojan { proxy_pass http://127.0.0.1:10002; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; proxy_read_timeout 1d; proxy_send_timeout 1d; }
+    location /ss { proxy_pass http://127.0.0.1:10003; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$connection_upgrade; proxy_buffering off; proxy_read_timeout 1d; proxy_send_timeout 1d; }
 }
 server { listen 81; server_name 127.0.0.1 localhost; root /home/vps/public_html; location / { index index.html index.htm index.php; try_files \$uri \$uri/ /index.php?\$args; } location ~ \.php\$ { include /etc/nginx/fastcgi_params; fastcgi_pass 127.0.0.1:9000; fastcgi_index index.php; fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name; } }
 EOF
@@ -324,8 +195,12 @@ nginx -t > /dev/null 2>&1 && systemctl restart nginx
 
 echo -e "${YELLOW}[9/10] Instalando SSL...${NC}"
 systemctl stop nginx
-certbot certonly --standalone -d "$DOMAIN" --non-interactive --agree-tos --email admin@${DOMAIN#*.} > /dev/null 2>&1
-systemctl start nginx
+if ! certbot certonly --standalone -d "$DOMAIN" --non-interactive --agree-tos --email "admin@${DOMAIN}"; then
+    echo -e "${RED}[ERROR] No se pudo emitir el certificado para ${DOMAIN}. Verifica DNS y puertos 80/443.${NC}"
+    exit 1
+fi
+nginx -t || { echo -e "${RED}[ERROR] Configuración Nginx inválida.${NC}"; exit 1; }
+systemctl enable --now nginx
 
 echo -e "${YELLOW}[10/10] Creando módulos OXGI...${NC}"
 cat > /etc/fail2ban/jail.local << 'EOF'
@@ -397,7 +272,7 @@ crear() {
     [[ ! "$dev" =~ ^[0-9]+$ ]] && { echo "Inválido"; return; }
     exp=$(date -d "+$((c*m)) seconds" +"%Y-%m-%d %H:%M:%S")
     expd=$(echo "$exp" | cut -d' ' -f1)
-    useradd -e "$expd" -s /bin/false -M "$user"
+    useradd -m -e "$expd" -s /bin/bash "$user"
     echo "$user:$pass" | chpasswd
     echo "${user}:$(date +%s):${exp}:${dev}" >> "$DB"
     echo -e "\n${GREEN}Creado:${NC} $user | Pass: $pass | Exp: $exp | Dev: $dev"

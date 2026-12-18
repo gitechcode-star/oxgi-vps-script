@@ -1,12 +1,14 @@
 #!/bin/bash
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/menu-ui.sh"
 DOMAIN=$(cat /etc/oxgi/domain.conf)
 UUID=$(cat /etc/oxgi/xray_uuid)
 DB="/etc/oxgi/v2ray.db"
 mkdir -p /etc/oxgi && touch "$DB"
 
 add_vmess() {
-    clear; echo -e "${CYAN}VMESS${NC}\n"
+    ui_menu_start "VMESS"
     read -p "Nombre: " name; [[ -z "$name" ]] && return
     read -p "Días: " days; [[ ! "$days" =~ ^[0-9]+$ ]] && return
     exp=$(date -d "+$days days" +"%Y-%m-%d")
@@ -17,7 +19,7 @@ add_vmess() {
 }
 
 add_vless() {
-    clear; echo -e "${CYAN}VLESS${NC}\n"
+    ui_menu_start "VLESS"
     read -p "Nombre: " name; [[ -z "$name" ]] && return
     read -p "Días: " days; [[ ! "$days" =~ ^[0-9]+$ ]] && return
     exp=$(date -d "+$days days" +"%Y-%m-%d")
@@ -28,7 +30,7 @@ add_vless() {
 }
 
 add_trojan() {
-    clear; echo -e "${CYAN}TROJAN${NC}\n"
+    ui_menu_start "TROJAN"
     read -p "Nombre: " name; [[ -z "$name" ]] && return
     read -p "Días: " days; [[ ! "$days" =~ ^[0-9]+$ ]] && return
     exp=$(date -d "+$days days" +"%Y-%m-%d")
@@ -39,7 +41,7 @@ add_trojan() {
 }
 
 lista() {
-    clear; echo -e "${CYAN}V2RAY USERS${NC}\n"
+    ui_menu_start "V2RAY USERS"
     [[ ! -s "$DB" ]] && { echo "Sin usuarios"; read -p "ENTER"; return; }
     printf "%-15s %-10s %-20s\n" "USER" "TYPE" "EXPIRA"
     while IFS=':' read -r n u t e; do printf "%-15s %-10s %-20s\n" "$n" "$t" "$e"; done < "$DB"
@@ -47,8 +49,13 @@ lista() {
 }
 
 while true; do
-    clear; echo -e "${CYAN}V2RAY MANAGER${NC}\n"
-    echo "[1] VMESS [2] VLESS [3] TROJAN [4] Lista [0] Salir"
-    read -p "Opción: " o
+    ui_menu_start "V2RAY MANAGER"
+    ui_menu_item 1 "Crear VMESS"
+    ui_menu_item 2 "Crear VLESS"
+    ui_menu_item 3 "Crear TROJAN"
+    ui_menu_item 4 "Lista de usuarios"
+    ui_menu_exit 0 "Back"
+    ui_menu_prompt
+    o="$REPLY"
     case $o in 1) add_vmess;; 2) add_vless;; 3) add_trojan;; 4) lista;; 0) exit 0;; esac
 done
