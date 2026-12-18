@@ -1,4 +1,6 @@
 #!/bin/bash
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/menu-ui.sh"
 source /etc/oxgi/config.conf
 source /usr/local/oxgi/modules/color.sh
 

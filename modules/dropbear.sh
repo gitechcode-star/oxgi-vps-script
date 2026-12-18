@@ -1,4 +1,6 @@
 #!/bin/bash
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/menu-ui.sh"
 
 if [[ $EUID -ne 0 ]]; then
    echo -e "\e[31m[ERROR] Este script debe ejecutarse como root.\e[0m"

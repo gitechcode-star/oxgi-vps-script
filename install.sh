@@ -2,6 +2,7 @@
 if [[ $EUID -ne 0 ]]; then echo "Ejecuta como root"; exit 1; fi
 export DEBIAN_FRONTEND=noninteractive
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/modules/menu-ui.sh"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
 
@@ -25,6 +26,43 @@ get_vps_ipv4() {
     [[ "$address" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
     printf '%s' "$address"
 }
+
+check_for_update() {
+    ui_menu_start "UPDATE CHECK"
+    local current_version="unknown" latest_version=""
+    if [[ -f "$SCRIPT_DIR/version.conf" ]]; then
+        current_version=$(sed -n 's/^SCRIPT_VERSION="\([^"]*\)"/\1/p' "$SCRIPT_DIR/version.conf" | head -n 1)
+    fi
+    if command -v curl >/dev/null 2>&1; then
+        latest_version=$(curl -fsSL --connect-timeout 5 --max-time 15 "https://raw.githubusercontent.com/gitechcode-star/oxgi-vps-script/main/version.conf" 2>/dev/null | sed -n 's/^SCRIPT_VERSION="\([^"]*\)"/\1/p' | head -n 1)
+    elif command -v wget >/dev/null 2>&1; then
+        latest_version=$(wget -qO- --timeout=15 "https://raw.githubusercontent.com/gitechcode-star/oxgi-vps-script/main/version.conf" 2>/dev/null | sed -n 's/^SCRIPT_VERSION="\([^"]*\)"/\1/p' | head -n 1)
+    fi
+    if [[ -z "$latest_version" ]]; then
+        echo -e "${RED}[ERROR] No pude consultar la versión remota.${NC}"
+    elif [[ "$current_version" == "$latest_version" ]]; then
+        echo -e "${GREEN}La versión $current_version ya es la más reciente.${NC}"
+    else
+        echo -e "Versión de este instalador: ${YELLOW}${current_version}${NC}"
+        echo -e "Versión publicada: ${GREEN}${latest_version}${NC}"
+        echo "Hay una versión distinta en GitHub. Descarga el repositorio actualizado antes de instalar."
+    fi
+    read -r -p "Presiona ENTER para volver..."
+}
+
+while true; do
+    ui_menu_start "OXGI VPS INSTALLER"
+    ui_menu_item 1 "Instalar script"
+    ui_menu_item 2 "Verificar actualización"
+    ui_menu_exit 3 "Cancelar instalación"
+    ui_menu_prompt "Opción"
+    case "$REPLY" in
+        1) break ;;
+        2) check_for_update ;;
+        3) exit 0 ;;
+        *) echo -e "${RED}Opción no válida.${NC}"; sleep 1 ;;
+    esac
+done
 
 VPS_IPV4=$(get_vps_ipv4) || {
     echo -e "${RED}[ERROR] No pude determinar la IPv4 pública de esta VPS. Revisa su conexión a Internet e inténtalo de nuevo.${NC}"
@@ -258,9 +296,12 @@ EOF
 systemctl enable fail2ban && systemctl restart fail2ban
 echo "0 5 * * * /sbin/reboot" | crontab -
 
+install -m 0644 "$SCRIPT_DIR/modules/menu-ui.sh" /usr/local/oxgi/modules/menu-ui.sh
+
 cat > /usr/local/oxgi/modules/oxgi.sh << 'EOFOXGI'
 #!/bin/bash
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
+source /usr/local/oxgi/modules/menu-ui.sh
 while true; do
     clear
     echo -e "${CYAN}╔════════════════════════════════════════════╗${NC}"
@@ -298,6 +339,7 @@ ln -sf /usr/local/oxgi/modules/oxgi.sh /usr/local/bin/oxgi
 cat > /usr/local/oxgi/modules/users.sh << 'EOFUSERS'
 #!/bin/bash
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
+source /usr/local/oxgi/modules/menu-ui.sh
 DB="/etc/oxgi/ssh_users.db"
 mkdir -p /etc/oxgi && touch "$DB"
 crear() {
@@ -355,6 +397,7 @@ chmod +x /usr/local/oxgi/modules/users.sh
 cat > /usr/local/oxgi/modules/v2ray.sh << 'EOFV2RAY'
 #!/bin/bash
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
+source /usr/local/oxgi/modules/menu-ui.sh
 DOMAIN=$(cat /etc/oxgi/domain.conf)
 UUID=$(cat /etc/oxgi/xray_uuid)
 DB="/etc/oxgi/v2ray.db"
@@ -430,6 +473,7 @@ chmod +x /usr/local/oxgi/modules/v2ray.sh
 cat > /usr/local/oxgi/modules/nginx.sh << 'EOFNGINX'
 #!/bin/bash
 RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
+source /usr/local/oxgi/modules/menu-ui.sh
 while true; do
     clear; echo -e "${GREEN}NGINX MANAGER${NC}\n"
     echo "[1] Restart [2] Stop [3] Start [4] Status [5] Test [0] Exit"
@@ -449,6 +493,7 @@ chmod +x /usr/local/oxgi/modules/nginx.sh
 cat > /usr/local/oxgi/modules/websocket.sh << 'EOFWSMOD'
 #!/bin/bash
 RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
+source /usr/local/oxgi/modules/menu-ui.sh
 while true; do
     clear; echo -e "${GREEN}WEBSOCKET MANAGER${NC}\n"
     echo "[1] Restart [2] Stop [3] Start [4] Status [5] Logs [0] Exit"
