@@ -10,8 +10,52 @@ echo -e "${CYAN}╔════════════════════�
 echo -e "${CYAN}║      ${GREEN}OXGI VPS INSTALLER${NC}${CYAN}                  ${NC}"
 echo -e "${CYAN}╚════════════════════════════════════════════╝${NC}"
 
-read -p "Dominio: " DOMAIN
-[[ -z "$DOMAIN" ]] && echo "Dominio requerido" && exit 1
+get_vps_ipv4() {
+    local address=""
+    if command -v curl >/dev/null 2>&1; then
+        address=$(curl -4fsS --connect-timeout 5 --max-time 12 https://api.ipify.org 2>/dev/null)
+        [[ "$address" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || address=$(curl -4fsS --connect-timeout 5 --max-time 12 https://ipv4.icanhazip.com 2>/dev/null)
+    fi
+    if [[ ! "$address" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] && command -v wget >/dev/null 2>&1; then
+        address=$(wget -4qO- --timeout=12 https://api.ipify.org 2>/dev/null)
+    fi
+    if [[ ! "$address" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] && command -v python3 >/dev/null 2>&1; then
+        address=$(python3 -c 'import urllib.request; print(urllib.request.urlopen("https://api.ipify.org", timeout=12).read().decode().strip())' 2>/dev/null)
+    fi
+    [[ "$address" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+    printf '%s' "$address"
+}
+
+VPS_IPV4=$(get_vps_ipv4) || {
+    echo -e "${RED}[ERROR] No pude determinar la IPv4 pública de esta VPS. Revisa su conexión a Internet e inténtalo de nuevo.${NC}"
+    exit 1
+}
+
+while true; do
+    read -r -p "Dominio: " DOMAIN
+    if [[ ! "$DOMAIN" =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$ ]]; then
+        echo -e "${RED}[ERROR] Escribe un dominio válido, por ejemplo: vpn.ejemplo.com${NC}"
+        continue
+    fi
+
+    DOMAIN_IPV4=$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk '{print $1}' | sort -u)
+    DOMAIN_IPV6=$(getent ahostsv6 "$DOMAIN" 2>/dev/null | awk '$1 !~ /^::ffff:/ {print $1}' | sort -u)
+    if [[ -n "$DOMAIN_IPV6" ]]; then
+        echo -e "${RED}[ERROR] $DOMAIN también tiene registros IPv6 (AAAA). Este instalador requiere que los elimines para usar el dominio solo por IPv4.${NC}"
+        continue
+    fi
+    if [[ "$DOMAIN_IPV4" == "$VPS_IPV4" ]]; then
+        echo -e "${GREEN}[OK] $DOMAIN apunta a esta VPS ($VPS_IPV4). Continúa la instalación.${NC}"
+        break
+    fi
+
+    if [[ -z "$DOMAIN_IPV4" ]]; then
+        echo -e "${RED}[ERROR] No encuentro un registro DNS A para $DOMAIN.${NC}"
+    else
+        echo -e "${RED}[ERROR] $DOMAIN resuelve a: $(echo "$DOMAIN_IPV4" | tr '\n' ' '). Esta VPS usa $VPS_IPV4.${NC}"
+    fi
+    echo "Configura el registro A para que apunte a $VPS_IPV4; cuando se propague, vuelve a escribir el dominio."
+done
 
 mkdir -p /etc/oxgi /usr/local/oxgi/modules /etc/xray
 echo "$DOMAIN" > /etc/oxgi/domain.conf
