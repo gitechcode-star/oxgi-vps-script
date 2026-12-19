@@ -40,6 +40,20 @@ add_trojan() {
     read -p "ENTER"
 }
 
+add_ss() {
+    ui_menu_start "SHADOWSOCKS"
+    read -r -p "Nombre: " name
+    [[ -z "$name" ]] && return
+    read -r -p "DÃ­as: " days
+    [[ ! "$days" =~ ^[0-9]+$ ]] && return
+    exp=$(date -d "+$days days" +"%Y-%m-%d")
+    echo "${name}:${UUID}:shadowsocks:${exp}" >> "$DB"
+    SS_PASS=$(printf 'aes-256-gcm:%s' "$UUID" | base64 -w0)
+    echo -e "\n${GREEN}$name${NC} - Exp: $exp"
+    echo "ss://${SS_PASS}@${DOMAIN}:443#${name}"
+    read -r -p "ENTER"
+}
+
 lista() {
     ui_menu_start "V2RAY USERS"
     [[ ! -s "$DB" ]] && { echo "Sin usuarios"; read -p "ENTER"; return; }
@@ -53,9 +67,10 @@ while true; do
     ui_menu_item 1 "Crear VMESS"
     ui_menu_item 2 "Crear VLESS"
     ui_menu_item 3 "Crear TROJAN"
-    ui_menu_item 4 "Lista de usuarios"
+    ui_menu_item 4 "Crear Shadowsocks"
+    ui_menu_item 5 "Lista de usuarios"
     ui_menu_exit 0 "Back"
     ui_menu_prompt
     o="$REPLY"
-    case $o in 1) add_vmess;; 2) add_vless;; 3) add_trojan;; 4) lista;; 0) exit 0;; esac
+    case $o in 1) add_vmess;; 2) add_vless;; 3) add_trojan;; 4) add_ss;; 5) lista;; 0) exit 0;; esac
 done

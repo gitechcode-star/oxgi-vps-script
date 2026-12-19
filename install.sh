@@ -1,5 +1,13 @@
 #!/bin/bash
 if [[ $EUID -ne 0 ]]; then echo "Ejecuta como root"; exit 1; fi
+UPDATE_MODE=0
+if [[ "${1:-}" == "--update" ]]; then
+    UPDATE_MODE=1
+    if [[ ! -s /etc/oxgi/domain.conf ]]; then
+        echo "No se encontro el dominio guardado de OXGI. Ejecuta una instalacion normal primero."
+        exit 1
+    fi
+fi
 export DEBIAN_FRONTEND=noninteractive
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 OXGI_LOGO="OXGI - VPS"
@@ -111,6 +119,7 @@ check_for_update() {
     read -r -p "Presiona ENTER para volver..."
 }
 
+if [[ "$UPDATE_MODE" -eq 0 ]]; then
 while true; do
     ui_menu_start "OXGI VPS INSTALLER"
     ui_menu_item 1 "Instalar script"
@@ -124,12 +133,23 @@ while true; do
         *) echo -e "${RED}Opción no válida.${NC}"; sleep 1 ;;
     esac
 done
+fi
 
 VPS_IPV4=$(get_vps_ipv4) || {
     echo -e "${RED}[ERROR] No pude determinar la IPv4 pública de esta VPS. Revisa su conexión a Internet e inténtalo de nuevo.${NC}"
     exit 1
 }
 
+if [[ "$UPDATE_MODE" -eq 1 ]]; then
+    DOMAIN=$(tr -d '\r\n' < /etc/oxgi/domain.conf)
+    DOMAIN_IPV4=$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk '{print $1}' | sort -u)
+    DOMAIN_IPV6=$(getent ahostsv6 "$DOMAIN" 2>/dev/null | awk '$1 !~ /^::ffff:/ {print $1}' | sort -u)
+    if [[ "$DOMAIN_IPV4" != "$VPS_IPV4" || -n "$DOMAIN_IPV6" ]]; then
+        echo -e "${RED}[ERROR] El dominio guardado ya no apunta exclusivamente a la IPv4 de esta VPS.${NC}"
+        exit 1
+    fi
+    echo -e "${GREEN}[INFO] Reutilizando el dominio guardado: ${DOMAIN}${NC}"
+else
 while true; do
     read -r -p "Dominio: " DOMAIN
     if [[ ! "$DOMAIN" =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$ ]]; then
@@ -155,8 +175,9 @@ while true; do
     fi
     echo "Configura el registro A para que apunte a $VPS_IPV4; cuando se propague, vuelve a escribir el dominio."
 done
+fi
 
-mkdir -p /etc/oxgi /usr/local/oxgi/modules /etc/xray
+mkdir -p /etc/oxgi /usr/local/oxgi/modules /etc/xray /usr/local/etc/xray
 echo "$DOMAIN" > /etc/oxgi/domain.conf
 
 echo -e "${YELLOW}[1/10] Actualizando sistema...${NC}"
@@ -184,7 +205,12 @@ systemctl enable ssh && systemctl restart ssh || {
 
 # Firewall (Lógica Blueblue: Puertos específicos + UDP Custom abierto)
 echo -e "${YELLOW}[2.5/10] Configurando Firewall (IPtables/UFW)...${NC}"
-ufw --force reset > /dev/null 2>&1
+if [[ "$UPDATE_MODE" -eq 1 ]]; then
+    # Preserve existing custom rules while reapplying OXGI's required ports.
+    :
+else
+    ufw --force reset > /dev/null 2>&1
+fi
 ufw default deny incoming > /dev/null 2>&1
 ufw default allow outgoing > /dev/null 2>&1
 ufw allow 22/tcp
@@ -245,14 +271,24 @@ systemctl daemon-reload && systemctl enable dropbear && systemctl restart dropbe
 echo -e "${YELLOW}[4/10] Instalando Stunnel4...${NC}"
 apt install -y stunnel4
 systemctl stop stunnel4 2>/dev/null || true
+pkill -TERM -x stunnel4 2>/dev/null || true
+pkill -TERM -x stunnel 2>/dev/null || true
+sleep 1
+if ss -H -ltnp 2>/dev/null | awk '$4 ~ /:(447|777)$/ {print; found=1} END {exit !found}'; then
+    echo -e "${RED}[ERROR] Los puertos 447 o 777 siguen ocupados despues de detener Stunnel:${NC}"
+    ss -ltnp 2>/dev/null | awk 'NR == 1 || $4 ~ /:(447|777)$/ {print}'
+    exit 1
+fi
 mkdir -p /etc/stunnel
-openssl req -new -newkey rsa:2048 -days 3650 -nodes -x509 \
-    -subj "/C=ID/ST=Jakarta/O=OXGI/CN=localhost" \
-    -keyout /etc/stunnel/stunnel.key -out /etc/stunnel/stunnel.crt 2>/dev/null
-cat /etc/stunnel/stunnel.crt /etc/stunnel/stunnel.key > /etc/stunnel/stunnel.pem
-chmod 600 /etc/stunnel/stunnel.pem
+if [[ ! -s /etc/stunnel/stunnel.pem ]]; then
+    openssl req -new -newkey rsa:2048 -days 3650 -nodes -x509 \
+        -subj "/C=ID/ST=Jakarta/O=OXGI/CN=localhost" \
+        -keyout /etc/stunnel/stunnel.key -out /etc/stunnel/stunnel.crt 2>/dev/null
+    cat /etc/stunnel/stunnel.crt /etc/stunnel/stunnel.key > /etc/stunnel/stunnel.pem
+    chmod 600 /etc/stunnel/stunnel.pem
+fi
 
-cat > /etc/stunnel/stunnel.conf << EOF
+cat > /etc/stunnel/oxgi.conf << EOF
 cert = /etc/stunnel/stunnel.pem
 client = no
 socket = l:TCP_NODELAY=1
@@ -266,12 +302,20 @@ connect = 127.0.0.1:22
 EOF
 cat > /etc/default/stunnel4 << 'EOF'
 ENABLED=1
-FILES="/etc/stunnel/*.conf"
+FILES="/etc/stunnel/oxgi.conf"
 EOF
 systemctl enable stunnel4 && systemctl restart stunnel4 || {
     echo -e "${RED}[ERROR] Stunnel4 no pudo iniciar. Comprueba si los puertos 447 y 777 ya están ocupados.${NC}"
     exit 1
 }
+
+for PORT in 447 777; do
+    if ! ss -H -ltn 2>/dev/null | awk -v port=":${PORT}$" '$4 ~ port {found=1} END {exit !found}'; then
+        echo -e "${RED}[ERROR] Stunnel4 esta activo, pero no escucha en el puerto ${PORT}/tcp.${NC}"
+        journalctl -u stunnel4 -n 20 --no-pager
+        exit 1
+    fi
+done
 
 echo -e "${YELLOW}[5/10] Instalando BadVPN UDPGW (7100, 7200, 7300)...${NC}"
 mkdir -p /root/badvpn && cd /root/badvpn
@@ -316,11 +360,15 @@ systemctl daemon-reload && systemctl enable ws-stunnel && systemctl restart ws-s
 
 echo -e "${YELLOW}[7/10] Instalando Xray (Lógica Blueblue)...${NC}"
 bash -c "$(curl -L https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install > /dev/null 2>&1
-UUID=$(cat /proc/sys/kernel/random/uuid)
-echo "$UUID" > /etc/oxgi/xray_uuid
+if [[ -s /etc/oxgi/xray_uuid ]]; then
+    UUID=$(tr -d '\r\n' < /etc/oxgi/xray_uuid)
+else
+    UUID=$(cat /proc/sys/kernel/random/uuid)
+    echo "$UUID" > /etc/oxgi/xray_uuid
+fi
 
 # Config.json estándar de Blueblue con routing por Nginx
-cat > /etc/xray/config.json << EOFXRAY
+cat > /usr/local/etc/xray/config.json << EOFXRAY
 {
   "log": {"loglevel": "warning"},
   "inbounds": [
@@ -362,25 +410,31 @@ ln -sf /etc/nginx/sites-available/oxgi /etc/nginx/sites-enabled/
 rm -f /etc/nginx/sites-enabled/default
 
 echo -e "${YELLOW}[9/10] Instalando SSL...${NC}"
-systemctl stop nginx || {
-    echo -e "${RED}[ERROR] No se pudo detener Nginx para liberar el puerto 80.${NC}"
-    exit 1
-}
-if ! certbot certonly --standalone --cert-name "$DOMAIN" -d "$DOMAIN" --non-interactive --agree-tos --email "admin@${DOMAIN}"; then
-    echo -e "${RED}[ERROR] No se pudo emitir el certificado para ${DOMAIN}. Verifica DNS y puertos 80/443.${NC}"
-    exit 1
-fi
-if [[ ! -s "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" || ! -s "/etc/letsencrypt/live/${DOMAIN}/privkey.pem" ]]; then
-    echo -e "${RED}[ERROR] No se encontraron los archivos del certificado para ${DOMAIN}.${NC}"
-    exit 1
+CERTIFICATE="/etc/letsencrypt/live/${DOMAIN}/fullchain.pem"
+CERTIFICATE_KEY="/etc/letsencrypt/live/${DOMAIN}/privkey.pem"
+if [[ -s "$CERTIFICATE" && -s "$CERTIFICATE_KEY" ]]; then
+    if openssl x509 -in "$CERTIFICATE" -noout -checkend 2592000 >/dev/null 2>&1; then
+        echo "Certificado SSL vigente por mas de 30 dias; se conserva."
+    else
+        echo "El certificado SSL vence en menos de 30 dias; se renovara."
+        systemctl stop nginx || { echo -e "${RED}[ERROR] No se pudo detener Nginx para renovar SSL.${NC}"; exit 1; }
+        if ! certbot renew --cert-name "$DOMAIN" --non-interactive; then
+            systemctl start nginx >/dev/null 2>&1 || true
+            echo -e "${RED}[ERROR] No se pudo renovar el certificado de ${DOMAIN}.${NC}"
+            exit 1
+        fi
+    fi
+else
+    echo "No existe un certificado SSL completo para $DOMAIN; se solicitara uno."
+    systemctl stop nginx || { echo -e "${RED}[ERROR] No se pudo detener Nginx para solicitar SSL.${NC}"; exit 1; }
+    if ! certbot certonly --standalone --cert-name "$DOMAIN" -d "$DOMAIN" --non-interactive --agree-tos --email "admin@${DOMAIN}"; then
+        systemctl start nginx >/dev/null 2>&1 || true
+        echo -e "${RED}[ERROR] No se pudo emitir el certificado para ${DOMAIN}. Verifica DNS y puertos 80/443.${NC}"
+        exit 1
+    fi
 fi
 nginx -t || { echo -e "${RED}[ERROR] Configuración Nginx inválida.${NC}"; exit 1; }
-if [[ ! -s "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" || ! -s "/etc/letsencrypt/live/${DOMAIN}/privkey.pem" ]]; then
-    systemctl start nginx >/dev/null 2>&1 || true
-    echo -e "${RED}[ERROR] No se encontraron los archivos del certificado para ${DOMAIN}.${NC}"
-    exit 1
-fi
-systemctl enable --now nginx || {
+systemctl enable nginx && systemctl restart nginx || {
     echo -e "${RED}[ERROR] El certificado se emitió, pero Nginx no pudo iniciar.${NC}"
     exit 1
 }
@@ -529,6 +583,7 @@ while true; do
 done
 EOFV2RAY
 chmod +x /usr/local/oxgi/modules/v2ray.sh
+install -m 0755 "$SCRIPT_DIR/modules/v2ray.sh" /usr/local/oxgi/modules/v2ray.sh
 
 cat > /usr/local/oxgi/modules/nginx.sh << 'EOFNGINX'
 #!/bin/bash
@@ -554,6 +609,7 @@ while true; do
 done
 EOFNGINX
 chmod +x /usr/local/oxgi/modules/nginx.sh
+install -m 0755 "$SCRIPT_DIR/modules/nginx.sh" /usr/local/oxgi/modules/nginx.sh
 
 cat > /usr/local/oxgi/modules/websocket.sh << 'EOFWSMOD'
 #!/bin/bash
@@ -579,6 +635,7 @@ while true; do
 done
 EOFWSMOD
 chmod +x /usr/local/oxgi/modules/websocket.sh
+install -m 0755 "$SCRIPT_DIR/modules/websocket.sh" /usr/local/oxgi/modules/websocket.sh
 
 clear
 echo -e "${GREEN}══════════════════════════════════════════╗${NC}"

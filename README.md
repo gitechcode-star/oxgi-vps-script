@@ -51,18 +51,18 @@ sudo oxgi
 
 ## Actualizar
 
-Para actualizar los archivos instalados y volver a aplicar las rutas y configuraciones del script, descarga la versión publicada más reciente y ejecuta de nuevo el instalador:
+Para actualizar el sistema, reconfigurar los servicios y puertos de OXGI y conservar los datos existentes, descarga la version publicada y ejecuta update.sh:
 
 ```bash
 TMP_DIR="$(mktemp -d)"
 curl -fsSL https://github.com/gitechcode-star/oxgi-vps-script/archive/refs/heads/main.tar.gz \
   | tar -xz --strip-components=1 -C "$TMP_DIR"
-sudo bash "$TMP_DIR/install.sh"
+sudo bash "$TMP_DIR/update.sh"
 ```
 
-El instalador vuelve a copiar los módulos a `/usr/local/oxgi/modules/` y actualiza el comando `oxgi` en `/usr/local/bin/oxgi`.
+El modo de actualizacion vuelve a configurar los servicios y puertos de OXGI. Conserva las cuentas SSH y V2Ray, el dominio, el UUID de Xray, los archivos del certificado y las reglas personalizadas del firewall; vuelve a agregar las reglas requeridas por OXGI. El certificado se renueva solo si vence en menos de 30 dias.
 
-> **Antes de actualizar:** la instalación completa vuelve a configurar el firewall y genera un UUID nuevo para Xray/V2Ray. Los perfiles existentes pueden dejar de funcionar y las reglas personalizadas del firewall pueden perderse.
+
 
 ## Reiniciar la VPS
 
