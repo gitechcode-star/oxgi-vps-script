@@ -164,7 +164,7 @@ apt update -y && apt upgrade -y
 
 echo -e "${YELLOW}[2/10] Instalando paquetes base...${NC}"
 apt install -y nginx python3 curl wget unzip jq bc openssl net-tools \
-    screen cmake g++ make bzip2 cron fail2ban vnstat certbot python3-certbot-nginx git ufw openssh-server
+    screen cmake g++ make bzip2 zlib1g-dev cron fail2ban vnstat certbot python3-certbot-nginx git ufw openssh-server
 mkdir -p /etc/ssh/sshd_config.d
 cat > /etc/ssh/sshd_config.d/00-oxgi.conf << 'EOFSSH'
 Port 22
