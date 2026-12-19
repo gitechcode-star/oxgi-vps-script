@@ -516,3 +516,5 @@ echo -e "WebSocket: ${GREEN}2090${NC}"
 echo ""
 echo -e "${YELLOW}Ejecuta:${NC} ${GREEN}oxgi${NC}"
 echo -e "${YELLOW}Puedes reiniciar la VPS desde la opción 9 del menú principal.${NC}"
+echo ""
+exec /usr/local/bin/oxgi
