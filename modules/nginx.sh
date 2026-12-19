@@ -3,13 +3,14 @@ RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/menu-ui.sh"
 while true; do
-    ui_menu_start "NGINX MANAGER"
-    ui_menu_item 1 "Restart"
-    ui_menu_item 2 "Stop"
-    ui_menu_item 3 "Start"
-    ui_menu_item 4 "Status"
-    ui_menu_item 5 "Test configuration"
-    ui_menu_exit 0 "Back"
+    ui_menu_start "ADMINISTRAR NGINX"
+    ui_menu_section "ACCIONES DEL SERVICIO"
+    ui_menu_item 1 "Reiniciar servicio"
+    ui_menu_item 2 "Detener servicio"
+    ui_menu_item 3 "Iniciar servicio"
+    ui_menu_item 4 "Ver estado"
+    ui_menu_item 5 "Validar configuracion"
+    ui_menu_exit 0 "Volver al menu anterior"
     ui_menu_prompt
     case $REPLY in
         1) systemctl restart nginx; echo "Done"; read -r -p "ENTER" ;;

@@ -63,11 +63,13 @@ lista() {
 }
 
 while true; do
-    ui_menu_start "V2RAY MANAGER"
+    ui_menu_start "ADMINISTRAR V2RAY / XRAY"
+    ui_menu_section "CREAR CONFIGURACIONES"
     ui_menu_item 1 "Crear VMESS"
     ui_menu_item 2 "Crear VLESS"
     ui_menu_item 3 "Crear TROJAN"
     ui_menu_item 4 "Crear Shadowsocks"
+    ui_menu_section "CUENTAS"
     ui_menu_item 5 "Lista de usuarios"
     ui_menu_exit 0 "Back"
     ui_menu_prompt

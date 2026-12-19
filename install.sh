@@ -40,19 +40,22 @@ ui_logo() {
 clear() { command clear; ui_logo; }
 
 ui_menu_start() {
-    trap 'printf "\nInterrupciÃ³n cancelada; regreso al menÃº.\n"; REPLY=""; continue' INT
-    local title="$1" width=38 title_length=${#1}
+    trap 'printf "\nInterrupciÃ³n cancelada; regreso al menÃº.\n"; REPLY=""' INT
+    local title="$1" width=52 title_length=${#1}
     local left=$(( (width - title_length) / 2 ))
     local right=$(( width - title_length - left ))
     clear
-    printf '%b+%*s+%b\n' "$OXGI_COLOR_CYAN" "$width" '' "$OXGI_COLOR_RESET" | tr ' ' '-'
-    printf '%b|%*s%s%*s|%b\n' "$OXGI_COLOR_CYAN" "$left" '' "$title" "$right" '' "$OXGI_COLOR_RESET"
-    printf '%b+%*s+%b\n\n' "$OXGI_COLOR_CYAN" "$width" '' "$OXGI_COLOR_RESET" | tr ' ' '-'
+    local rule
+    rule=$(printf '%*s' "$width" '' | tr ' ' '-')
+    printf '%b+%s+%b\n' "$OXGI_COLOR_CYAN" "$rule" "$OXGI_COLOR_RESET"
+    printf '%b|%*s%b%s%b%*s|%b\n' "$OXGI_COLOR_CYAN" "$left" '' "$OXGI_COLOR_BRAND_BG$OXGI_COLOR_BRAND_FG$OXGI_COLOR_BOLD" "$title" "$OXGI_COLOR_RESET$OXGI_COLOR_CYAN" "$right" '' "$OXGI_COLOR_RESET"
+    printf '%b+%s+%b\n\n' "$OXGI_COLOR_CYAN" "$rule" "$OXGI_COLOR_RESET"
 }
 
-ui_menu_item() { printf '%b[%02d]%b  %s\n' "$OXGI_COLOR_CYAN" "$1" "$OXGI_COLOR_RESET" "$2"; }
-ui_menu_exit() { printf '\n%b[%02d]%b  %s\n' "$OXGI_COLOR_RED" "$1" "$OXGI_COLOR_RESET" "$2"; }
-ui_menu_prompt() { read -r -p "${1:-Option}: " REPLY; }
+ui_menu_section() { printf '\n%b  %s%b\n' "\033[38;5;46m\033[1m" "$1" "$OXGI_COLOR_RESET"; }
+ui_menu_item() { printf '  %b[%02d]%b  \033[38;5;63m•%b  %s\n' "$OXGI_COLOR_CYAN$OXGI_COLOR_BOLD" "$1" "$OXGI_COLOR_RESET" "$OXGI_COLOR_RESET" "$2"; }
+ui_menu_exit() { printf '\n  %b[%02d]%b  %s\n' "$OXGI_COLOR_RED$OXGI_COLOR_BOLD" "$1" "$OXGI_COLOR_RESET" "$2"; }
+ui_menu_prompt() { printf '\n%b%s ›%b ' "$OXGI_COLOR_YELLOW$OXGI_COLOR_BOLD" "${1:-Selecciona una opcion}" "$OXGI_COLOR_RESET"; read -r REPLY; }
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
 
@@ -122,10 +125,11 @@ check_for_update() {
 if [[ "$UPDATE_MODE" -eq 0 ]]; then
 while true; do
     ui_menu_start "OXGI VPS INSTALLER"
-    ui_menu_item 1 "Instalar script"
+    ui_menu_section "INSTALACION"
+    ui_menu_item 1 "Instalar OXGI en este servidor"
     ui_menu_item 2 "Verificar actualizaciÃ³n"
     ui_menu_exit 3 "Cancelar instalaciÃ³n"
-    ui_menu_prompt "OpciÃ³n"
+    ui_menu_prompt "Selecciona una opcion"
     case "$REPLY" in
         1) break ;;
         2) check_for_update ;;
@@ -513,7 +517,7 @@ ui_logo() {
 }
 clear() { command clear; ui_logo; }
 ui_menu_start() {
-    trap 'printf "\nInterrupciÃ³n cancelada; regreso al menÃº.\n"; REPLY=""; continue' INT
+    trap 'printf "\nInterrupciÃ³n cancelada; regreso al menÃº.\n"; REPLY=""' INT
     local title="$1" width=38 title_length=${#1}
     local left=$(( (width - title_length) / 2 ))
     local right=$(( width - title_length - left ))

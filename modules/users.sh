@@ -196,6 +196,7 @@ online_sessions() {
 
 administer_user() {
     ui_menu_start "ADMINISTRAR USUARIO SSH"
+    ui_menu_section "SEGURIDAD Y ACCESO"
     local user status choice password devices
     read -r -p "Usuario: " user
     if ! read_user_record "$user" || ! id "$user" >/dev/null 2>&1; then
@@ -313,7 +314,8 @@ show_online_users() {
 }
 
 while true; do
-    ui_menu_start "SSH / WEBSOCKET USERS"
+    ui_menu_start "USUARIOS SSH Y WEBSOCKET"
+    ui_menu_section "GESTION DE CUENTAS"
     ui_menu_item 1 "Crear usuario SSH"
     ui_menu_item 2 "Renovar usuario"
     ui_menu_item 3 "Administrar usuario"
@@ -321,7 +323,7 @@ while true; do
     ui_menu_item 5 "Listar usuarios"
     ui_menu_item 6 "Ver usuarios online"
     ui_menu_exit 0 "Regresar al menú principal"
-    ui_menu_prompt "Opción"
+    ui_menu_prompt "Selecciona una opcion"
     case "$REPLY" in
         1) create_user ;;
         2) renew_user ;;

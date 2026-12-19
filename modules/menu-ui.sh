@@ -18,6 +18,7 @@ OXGI_COLOR_YELLOW=$'\033[38;5;226m'
 OXGI_COLOR_CYAN=$'\033[38;5;51m'
 OXGI_COLOR_BLUE=$'\033[38;5;63m'
 OXGI_COLOR_WHITE=$'\033[38;5;255m'
+OXGI_MENU_WIDTH=52
 
 ui_logo() {
     printf '%b%s%b\n' "$OXGI_COLOR_LINE" "$OXGI_LOGO_LINE_1" "$OXGI_COLOR_RESET"
@@ -28,37 +29,43 @@ ui_logo() {
     printf '%b%b %s %b\n\n' "$OXGI_COLOR_BRAND_BG" "$OXGI_COLOR_BRAND_FG$OXGI_COLOR_BOLD" "$OXGI_LOGO" "$OXGI_COLOR_RESET"
 }
 
-# Existing menus call clear directly; override it so every screen gets the logo.
+# Existing utility screens call clear directly; keep the brand consistent.
 clear() {
     command clear
     ui_logo
 }
 
 ui_menu_start() {
-    trap 'printf "\nInterrupción cancelada; regreso al menú.\n"; REPLY=""; continue' INT
-    local title="$1"
-    local width=38
-    local title_length=${#title}
+    trap 'printf "\\nInterruption canceled; returning to menu.\\n"; REPLY=""' INT
+    local title="$1" width=$OXGI_MENU_WIDTH title_length=${#1}
     local left=$(( (width - title_length) / 2 ))
     local right=$(( width - title_length - left ))
+    local rule
+    rule=$(printf '%*s' "$width" '' | tr ' ' '-')
 
     clear
-    printf '%b+%*s+%b\n' "$OXGI_COLOR_CYAN" "$width" '' "$OXGI_COLOR_RESET" | tr ' ' '-'
-    printf '%b|%*s%s%*s|%b\n' "$OXGI_COLOR_CYAN" "$left" '' "$title" "$right" '' "$OXGI_COLOR_RESET"
-    printf '%b+%*s+%b\n\n' "$OXGI_COLOR_CYAN" "$width" '' "$OXGI_COLOR_RESET" | tr ' ' '-'
+    printf '%b+%s+%b\n' "$OXGI_COLOR_CYAN" "$rule" "$OXGI_COLOR_RESET"
+    printf '%b|%*s%b%s%b%*s|%b\n' "$OXGI_COLOR_CYAN" "$left" '' "$OXGI_COLOR_BRAND_BG$OXGI_COLOR_BRAND_FG$OXGI_COLOR_BOLD" "$title" "$OXGI_COLOR_RESET$OXGI_COLOR_CYAN" "$right" '' "$OXGI_COLOR_RESET"
+    printf '%b+%s+%b\n' "$OXGI_COLOR_CYAN" "$rule" "$OXGI_COLOR_RESET"
+    printf '\n'
+}
+
+ui_menu_section() {
+    printf '\n%b  %s%b\n' "$OXGI_COLOR_GREEN$OXGI_COLOR_BOLD" "$1" "$OXGI_COLOR_RESET"
 }
 
 ui_menu_item() {
     local number="$1" label="$2"
-    printf '%b[%02d]%b  %s\n' "$OXGI_COLOR_CYAN" "$number" "$OXGI_COLOR_RESET" "$label"
+    printf '  %b[%02d]%b  %b•%b  %s\n' "$OXGI_COLOR_CYAN$OXGI_COLOR_BOLD" "$number" "$OXGI_COLOR_RESET" "$OXGI_COLOR_BLUE" "$OXGI_COLOR_RESET" "$label"
 }
 
 ui_menu_exit() {
     local number="$1" label="$2"
-    printf '\n%b[%02d]%b  %s\n' "$OXGI_COLOR_RED" "$number" "$OXGI_COLOR_RESET" "$label"
+    printf '\n  %b[%02d]%b  %b•%b  %s\n' "$OXGI_COLOR_RED$OXGI_COLOR_BOLD" "$number" "$OXGI_COLOR_RESET" "$OXGI_COLOR_RED" "$OXGI_COLOR_RESET" "$label"
 }
 
 ui_menu_prompt() {
-    local label="${1:-Option}"
-    read -r -p "$label: " REPLY
+    local label="${1:-Selecciona una opción}"
+    printf '\n%b%s%b ' "$OXGI_COLOR_YELLOW$OXGI_COLOR_BOLD" "$label ›" "$OXGI_COLOR_RESET"
+    read -r REPLY
 }
