@@ -56,6 +56,10 @@ show_created_user() {
     printf '%s:22@%s:%s (OpenSSH)\n' "${DOMAIN:-DOMINIO}" "$user" "$password"
     printf '%s:80@%s:%s (SSH WebSocket)\n' "${DOMAIN:-DOMINIO}" "$user" "$password"
     printf '%s:443@%s:%s (SSH SSL WebSocket)\n' "${DOMAIN:-DOMINIO}" "$user" "$password"
+    echo "SNI/SSL para el puerto 443: ${DOMAIN:-DOMINIO} (debe coincidir con el certificado)"
+    echo "Payload recomendado (puerto 80 o 443):"
+    printf 'GET / HTTP/1.1[crlf]Host: %s[crlf]Connection: Upgrade[crlf]Upgrade: websocket[crlf][crlf]\n' "${DOMAIN:-DOMINIO}"
+    echo "Usa HTTP/1.1; HTTP/1.3 no es una version valida y Nginx lo rechaza."
     if [[ -n "$ip" && "$ip" != "$DOMAIN" ]]; then
         printf '%s:22@%s:%s (OpenSSH, IP)\n' "$ip" "$user" "$password"
         printf '%s:80@%s:%s (SSH WebSocket, IP)\n' "$ip" "$user" "$password"

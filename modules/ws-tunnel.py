@@ -69,6 +69,14 @@ class Client(threading.Thread):
         super().__init__(daemon=True)
         self.client = sock
         self.ssh = None
+        self._tune_socket(self.client)
+
+    @staticmethod
+    def _tune_socket(sock):
+        # Disable Nagle on the interactive SSH stream to reduce keystroke and
+        # small-packet latency. TCP still retransmits lost segments as usual.
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
 
     def run(self):
         try:
@@ -124,6 +132,7 @@ class Client(threading.Thread):
 
         self.ssh = socket.create_connection((SSH_HOST, SSH_PORT), timeout=10)
         self.ssh.settimeout(None)
+        self._tune_socket(self.ssh)
         if key:
             accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode("ascii")).digest())
             response = (b"HTTP/1.1 101 Switching Protocols\r\n"
@@ -186,7 +195,7 @@ def main():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
         server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         server.bind((LISTEN_HOST, LISTEN_PORT))
-        server.listen(128)
+        server.listen(512)
         while True:
             client, _ = server.accept()
             Client(client).start()

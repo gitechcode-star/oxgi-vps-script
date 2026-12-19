@@ -49,6 +49,18 @@ El instalador solicitará el dominio y configurará los servicios y el certifica
 sudo oxgi
 ```
 
+## Configurar HTTP Custom (SSH WebSocket)
+
+En la conexión SSH usa el dominio o la IP pública con el puerto `80` (WebSocket) o `443` (SSL WebSocket), seguido del usuario y la contraseña creados en OXGI. Si conectas por IP al puerto `443`, configura **SNI/SSL** con el dominio instalado en la VPS para que coincida con el certificado. El campo `Host` del payload puede ser ese mismo dominio.
+
+Payload recomendado:
+
+```text
+GET / HTTP/1.1[crlf]Host: TU_DOMINIO[crlf]Connection: Upgrade[crlf]Upgrade: websocket[crlf][crlf]
+```
+
+Sustituye `TU_DOMINIO` por el dominio configurado en la instalación. HTTP Custom debe convertir cada `[crlf]` en un salto CRLF. Usa `HTTP/1.1`: `HTTP/1.3` no es una versión válida y Nginx rechaza la petición antes de que llegue al servicio SSH WebSocket.
+
 ## Actualizar
 
 Para actualizar el sistema, reconfigurar los servicios y puertos de OXGI y conservar los datos existentes, descarga la version publicada y ejecuta update.sh:
