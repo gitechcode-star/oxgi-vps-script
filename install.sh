@@ -215,15 +215,15 @@ if ! ./configure || ! make -j"$(nproc)" || ! make install; then
     echo -e "${RED}[ERROR] Falló la compilación o instalación de Dropbear.${NC}"
     exit 1
 fi
-if [[ ! -x /usr/local/sbin/dropbear || ! -x /usr/local/sbin/dropbearkey ]]; then
+if [[ ! -x /usr/local/sbin/dropbear || ! -x /usr/local/bin/dropbearkey ]]; then
     echo -e "${RED}[ERROR] No se encontraron los ejecutables instalados de Dropbear.${NC}"
     exit 1
 fi
 ln -sf /usr/local/sbin/dropbear /usr/sbin/dropbear
 
 mkdir -p /etc/dropbear
-/usr/local/sbin/dropbearkey -t rsa -f /etc/dropbear/dropbear_rsa_host_key > /dev/null 2>&1
-/usr/local/sbin/dropbearkey -t dss -f /etc/dropbear/dropbear_dss_host_key > /dev/null 2>&1
+/usr/local/bin/dropbearkey -t rsa -f /etc/dropbear/dropbear_rsa_host_key > /dev/null 2>&1
+/usr/local/bin/dropbearkey -t dss -f /etc/dropbear/dropbear_dss_host_key > /dev/null 2>&1
 
 cat > /etc/systemd/system/dropbear.service << 'EOF'
 [Unit]
