@@ -60,9 +60,9 @@ ui_menu_prompt() { printf '\n%b%s ›%b ' "$OXGI_COLOR_YELLOW$OXGI_COLOR_BOLD" "
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
 
 clear
-echo -e "${CYAN}â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—${NC}"
-echo -e "${CYAN}â•‘      ${GREEN}OXGI VPS INSTALLER${NC}${CYAN}                  ${NC}"
-echo -e "${CYAN}â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•${NC}"
+printf '%b+------------------------------------------+%b\n' "$CYAN" "$NC"
+printf '%b|        %bOXGI VPS INSTALLER%b               |%b\n' "$CYAN" "$GREEN" "$CYAN" "$NC"
+printf '%b+------------------------------------------+%b\n' "$CYAN" "$NC"
 
 # Supported base systems: requested Ubuntu releases and existing Debian support.
 if [[ ! -r /etc/os-release ]]; then
@@ -674,9 +674,9 @@ chmod +x /usr/local/oxgi/modules/websocket.sh
 install -m 0755 "$SCRIPT_DIR/modules/websocket.sh" /usr/local/oxgi/modules/websocket.sh
 
 clear
-echo -e "${GREEN}â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—${NC}"
-echo -e "${GREEN}   INSTALACIÃ“N COMPLETADA${NC}"
-echo -e "${GREEN}â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•${NC}"
+printf '%b+------------------------------------------+%b\n' "$GREEN" "$NC"
+echo -e "${GREEN}   INSTALACION COMPLETADA${NC}"
+printf '%b+------------------------------------------+%b\n' "$GREEN" "$NC"
 echo -e "OpenSSH: ${GREEN}22/tcp${NC} | SSH WebSocket: ${GREEN}80/tcp${NC} | SSH SSL WebSocket: ${GREEN}443/tcp${NC}"
 echo -e "Nginx: ${GREEN}81/tcp${NC} | BadVPN UDPGW: ${GREEN}7100, 7200, 7300/udp${NC}"
 echo -e "Puertos adicionales: Dropbear ${GREEN}109,143/tcp${NC} | Stunnel ${GREEN}447,777/tcp${NC}"

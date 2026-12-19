@@ -194,6 +194,25 @@ online_sessions() {
     ps -eo user=,args= | awk -v target="$1" '$1 == target && $0 ~ /sshd: .*@/ { count++ } END { print count + 0 }'
 }
 
+online_ips() {
+    who -u | awk -v target="$1" '
+        $1 == target {
+            remote = $NF
+            if (remote ~ /^\(.*\)$/) {
+                sub(/^\(/, "", remote)
+                sub(/\)$/, "", remote)
+                if (remote != "" && remote != ":0" && remote != ":1") {
+                    ips[remote] = 1
+                }
+            }
+        }
+        END {
+            for (remote in ips) count++
+            print count + 0
+        }
+    '
+}
+
 administer_user() {
     ui_menu_start "ADMINISTRAR USUARIO SSH"
     ui_menu_section "SEGURIDAD Y ACCESO"
@@ -279,17 +298,17 @@ list_users() {
         read -r -p "ENTER para continuar..."
         return
     fi
-    printf '%-18s %-22s %-10s %-12s\n' "USUARIO" "EXPIRA" "DISPOSITIVOS" "ESTADO"
+    printf '%-24s : %-12s : %s\n' "USUARIO" "ESTADO" "IPS CONECTADAS"
     while IFS= read -r line; do
         IFS=: read -r user created rest <<< "$line"
         [[ -n "$user" ]] || continue
         expiry="${rest%:*}"
-        devices="${rest##*:}"
         expiry_ts=$(date -d "$expiry" +%s 2>/dev/null || echo 0)
         state="ACTIVO"
         (( expiry_ts < $(date +%s) )) && state="EXPIRADO"
         id "$user" >/dev/null 2>&1 || state="NO EXISTE"
-        printf '%-18s %-22s %-10s %-12s\n' "$user" "$expiry" "$devices" "$state"
+        ip_count=$(online_ips "$user")
+        printf '%-24s : %-12s : %s\n' "$user" "$state" "$ip_count"
     done < "$DB"
     read -r -p "ENTER para continuar..."
 }

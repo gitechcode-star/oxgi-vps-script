@@ -9,6 +9,105 @@ else
 fi
 source "$MODULE_DIR/menu-ui.sh"
 
+protocol_ready() {
+    local unit endpoint proto port found_separator=0
+    while (( $# > 0 )); do
+        if [[ "$1" == "--" ]]; then
+            found_separator=1
+            shift
+            break
+        fi
+        unit="$1"
+        systemctl cat "$unit" >/dev/null 2>&1 && systemctl is-active --quiet "$unit" || return 1
+        shift
+    done
+    (( found_separator == 1 )) || return 1
+    for endpoint in "$@"; do
+        proto="${endpoint%%:*}"
+        port="${endpoint##*:}"
+        case "$proto" in
+            tcp) ss -H -ltn 2>/dev/null | awk -v port="$port" '$4 ~ (":" port "$") {found=1} END {exit !found}' || return 1 ;;
+            udp) ss -H -lun 2>/dev/null | awk -v port="$port" '$4 ~ (":" port "$") {found=1} END {exit !found}' || return 1 ;;
+            *) return 1 ;;
+        esac
+    done
+}
+
+protocol_row() {
+    local label="$1" unit="$2" color state
+    local -a units
+    shift 2
+    read -r -a units <<< "$unit"
+    if protocol_ready "${units[@]}" "$@"; then
+        color="$OXGI_COLOR_GREEN"
+        state="SIN ERRORES"
+    else
+        color="$OXGI_COLOR_RED"
+        state="CON ERRORES / NO INSTALADO"
+    fi
+    printf '  %-31s : %b%s%b\n' "$label" "$color" "$state" "$OXGI_COLOR_RESET"
+}
+
+show_service_status() {
+    ui_menu_start "ESTADO DE PROTOCOLOS Y SERVICIOS"
+    ui_menu_section "ACCESO SSH Y TUNELES"
+    protocol_row "OpenSSH (TCP/22)" "ssh" -- tcp:22
+    protocol_row "SSH WebSocket (TCP/80)" "nginx ws-stunnel" -- tcp:80 tcp:2090
+    protocol_row "SSH WebSocket TLS (TCP/443)" "nginx ws-stunnel" -- tcp:443 tcp:2090
+    protocol_row "Dropbear (TCP/109,143)" "dropbear" -- tcp:109 tcp:143
+    protocol_row "Stunnel (TCP/447,777)" "stunnel4" -- tcp:447 tcp:777
+    ui_menu_section "V2RAY / XRAY"
+    protocol_row "VMess WebSocket (TCP/443)" "nginx xray" -- tcp:443 tcp:10000
+    protocol_row "VLESS WebSocket (TCP/443)" "nginx xray" -- tcp:443 tcp:10001
+    protocol_row "Trojan WebSocket (TCP/443)" "nginx xray" -- tcp:443 tcp:10002
+    protocol_row "Shadowsocks WebSocket (TCP/443)" "nginx xray" -- tcp:443 tcp:10003
+    ui_menu_section "UDP"
+    protocol_row "BadVPN UDPGW (UDP/7100)" "badvpn-7100" -- udp:7100
+    protocol_row "BadVPN UDPGW (UDP/7200)" "badvpn-7200" -- udp:7200
+    protocol_row "BadVPN UDPGW (UDP/7300)" "badvpn-7300" -- udp:7300
+    read -r -p "Presiona ENTER para volver al menu..."
+}
+
+port_is_listening() {
+    local transport="$1" port="$2"
+    case "$transport" in
+        TCP) ss -H -ltn 2>/dev/null | awk -v port="$port" '$4 ~ (":" port "$") {found=1} END {exit !found}' ;;
+        UDP) ss -H -lun 2>/dev/null | awk -v port="$port" '$4 ~ (":" port "$") {found=1} END {exit !found}' ;;
+        *) return 1 ;;
+    esac
+}
+
+show_active_ports() {
+    local found=0
+    ui_menu_start "PROTOCOLOS Y PUERTOS ACTIVOS"
+    ui_menu_section "PROTOCOLO                         PUERTO"
+    print_port_row() {
+        local protocol="$1" transport="$2" port="$3"
+        if port_is_listening "$transport" "$port"; then
+            printf '  %-33s %s/%s\n' "$protocol" "$port" "$transport"
+            found=1
+        fi
+    }
+
+    print_port_row "OpenSSH" TCP 22
+    print_port_row "SSH WebSocket" TCP 80
+    print_port_row "VMess WebSocket TLS (/vmess)" TCP 443
+    print_port_row "VLESS WebSocket TLS (/vless)" TCP 443
+    print_port_row "Trojan WebSocket TLS (/trojan)" TCP 443
+    print_port_row "Shadowsocks WebSocket TLS (/ss)" TCP 443
+    print_port_row "SSH WebSocket TLS" TCP 443
+    print_port_row "Nginx Panel" TCP 81
+    print_port_row "Dropbear" TCP 109
+    print_port_row "Dropbear" TCP 143
+    print_port_row "Stunnel SSH" TCP 447
+    print_port_row "Stunnel OpenSSH" TCP 777
+    print_port_row "BadVPN UDPGW" UDP 7100
+    print_port_row "BadVPN UDPGW" UDP 7200
+    print_port_row "BadVPN UDPGW" UDP 7300
+    (( found == 1 )) || echo "No se detectaron puertos de OXGI en escucha."
+    read -r -p "Presiona ENTER para volver al menu..."
+}
+
 while true; do
     ui_menu_start "PANEL DE ADMINISTRACION OXGI"
     ui_menu_section "CUENTAS Y TUNELES"
@@ -32,8 +131,8 @@ while true; do
         3) bash "$MODULE_DIR/nginx.sh" ;;
         4) bash "$MODULE_DIR/websocket.sh" ;;
         5) systemctl restart nginx ws-stunnel dropbear stunnel4 xray fail2ban; echo -e "${GREEN}Done${NC}"; read -r -p "ENTER..." ;;
-        6) systemctl status nginx ws-stunnel dropbear stunnel4 xray --no-pager -l; read -r -p "ENTER..." ;;
-        7) netstat -tlnp | grep -E ':(22|80|109|143|443|447|777|7100|7200|7300|2090|81)'; read -r -p "ENTER..." ;;
+        6) show_service_status ;;
+        7) show_active_ports ;;
         8) echo "Uptime:"; uptime; echo; free -h; echo; df -h; read -r -p "ENTER..." ;;
         9)
             read -r -p "¿Confirmas que quieres reiniciar la VPS ahora? (s/n): " confirm
