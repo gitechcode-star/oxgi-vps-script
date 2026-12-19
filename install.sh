@@ -3,11 +3,11 @@ if [[ $EUID -ne 0 ]]; then echo "Ejecuta como root"; exit 1; fi
 export DEBIAN_FRONTEND=noninteractive
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 OXGI_LOGO="OXGI - VPS"
-OXGI_LOGO_LINE_1='  ___  __  __  ____ ___       ___   ___   ____   _____'
-OXGI_LOGO_LINE_2=' / _ \ \/ / / ___|_ \_|       \ \  /  /  |  _ \ |  ___|'
-OXGI_LOGO_LINE_3='| | | | \  / | |  _ | |   ___  \  V  /   | |_)  |___ \'
-OXGI_LOGO_LINE_4='| |_| | /  \ | |_| || |  |___|  \   /    |  __/ ___) |'
-OXGI_LOGO_LINE_5=' \___/ /_/ \_\ \____|___|         V      |_|    |____/'
+OXGI_LOGO_LINE_1='  ___  __  __  ____ ___       __   __ ____  _____'
+OXGI_LOGO_LINE_2=' / _ \ \/ / / ___|_ \_|       \ \ / /|  _ \|  ___|'
+OXGI_LOGO_LINE_3='| | | | \  / | |  _ | |   ___   \ V / | |_) |___ \'
+OXGI_LOGO_LINE_4='| |_| | /  \ | |_| || |  |___|   | |  |  __/ ___) |'
+OXGI_LOGO_LINE_5=' \___/ /_/ \_\ \____|___|          |_|  |_|   |____/'
 OXGI_COLOR_RESET=$'\033[0m'
 OXGI_COLOR_BOLD=$'\033[1m'
 OXGI_COLOR_LINE=$'\033[38;5;63m'
@@ -336,7 +336,8 @@ enabled = true
 port = 22,109,143
 EOF
 systemctl enable fail2ban && systemctl restart fail2ban
-echo "0 5 * * * /sbin/reboot" | crontab -
+# Remove the old automatic VPS reboot entry while preserving other cron jobs.
+(crontab -l 2>/dev/null | sed '\|^0 5 \* \* \* /sbin/reboot$|d' || true) | crontab -
 
 cat > /usr/local/oxgi/modules/menu-ui.sh << 'EOFUI'
 #!/bin/bash
@@ -514,3 +515,4 @@ echo -e "UDP Custom: ${GREEN}1-65535${NC} | Nginx: ${GREEN}81${NC}"
 echo -e "WebSocket: ${GREEN}2090${NC}"
 echo ""
 echo -e "${YELLOW}Ejecuta:${NC} ${GREEN}oxgi${NC}"
+echo -e "${YELLOW}Puedes reiniciar la VPS desde la opción 9 del menú principal.${NC}"

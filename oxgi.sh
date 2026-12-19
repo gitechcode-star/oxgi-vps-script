@@ -19,6 +19,7 @@ while true; do
     ui_menu_item 6 "Services Status"
     ui_menu_item 7 "Active Ports"
     ui_menu_item 8 "System Info"
+    ui_menu_item 9 "Reiniciar VPS"
     ui_menu_exit 0 "Exit"
     ui_menu_prompt "Option"
     opt="$REPLY"
@@ -31,6 +32,13 @@ while true; do
         6) systemctl status nginx ws-stunnel dropbear stunnel4 xray --no-pager -l; read -r -p "ENTER..." ;;
         7) netstat -tlnp | grep -E ':(22|80|109|143|443|447|777|7100|7200|7300|2090|81)'; read -r -p "ENTER..." ;;
         8) echo "Uptime:"; uptime; echo; free -h; echo; df -h; read -r -p "ENTER..." ;;
+        9)
+            read -r -p "¿Confirmas que quieres reiniciar la VPS ahora? (s/n): " confirm
+            case "$confirm" in
+                s|S) reboot ;;
+                *) echo "Reinicio cancelado."; read -r -p "ENTER..." ;;
+            esac
+            ;;
         0) clear; exit 0 ;;
         *) echo -e "${RED}Invalid${NC}"; sleep 1 ;;
     esac
