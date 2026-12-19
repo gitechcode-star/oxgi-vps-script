@@ -3,11 +3,11 @@ if [[ $EUID -ne 0 ]]; then echo "Ejecuta como root"; exit 1; fi
 export DEBIAN_FRONTEND=noninteractive
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 OXGI_LOGO="OXGI - VPS"
-OXGI_LOGO_LINE_1='  ___  __  __  ____ ___       __   __ ____  _____'
-OXGI_LOGO_LINE_2=' / _ \ \/ / / ___|_ \_|       \ \ / /|  _ \|  ___|'
-OXGI_LOGO_LINE_3='| | | | \  / | |  _ | |   ___   \ V / | |_) |___ \'
-OXGI_LOGO_LINE_4='| |_| | /  \ | |_| || |  |___|   | |  |  __/ ___) |'
-OXGI_LOGO_LINE_5=' \___/ /_/ \_\ \____|___|          |_|  |_|   |____/'
+OXGI_LOGO_LINE_1='  ___  __  __  ____ ___       ___   ___   ____  _______'
+OXGI_LOGO_LINE_2=' / _ \ \/ / / ___|_ \_|       \ \  /  /  |  _ \ |  ___|'
+OXGI_LOGO_LINE_3='| | | | \  / | |  _ | |   ___  \  V  /   | |_)  |___ \'
+OXGI_LOGO_LINE_4='| |_| | /  \ | |_| || |  |___|  \   /    |  __/  ___) |'
+OXGI_LOGO_LINE_5=' \___/ /_/ \_\ \____|___|         V      |_|    |____/'
 OXGI_COLOR_RESET=$'\033[0m'
 OXGI_COLOR_BOLD=$'\033[1m'
 OXGI_COLOR_LINE=$'\033[38;5;63m'
@@ -164,14 +164,23 @@ apt update -y && apt upgrade -y
 
 echo -e "${YELLOW}[2/10] Instalando paquetes base...${NC}"
 apt install -y nginx python3 curl wget unzip jq bc openssl net-tools \
-    screen cmake g++ make cron fail2ban vnstat certbot python3-certbot-nginx git ufw openssh-server
+    screen cmake g++ make bzip2 cron fail2ban vnstat certbot python3-certbot-nginx git ufw openssh-server
 mkdir -p /etc/ssh/sshd_config.d
 cat > /etc/ssh/sshd_config.d/00-oxgi.conf << 'EOFSSH'
 Port 22
 PasswordAuthentication yes
+KbdInteractiveAuthentication yes
+UsePAM yes
 EOFSSH
 sshd -t || { echo -e "${RED}[ERROR] Configuración SSH inválida.${NC}"; exit 1; }
-systemctl enable --now ssh
+if ! sshd -T | grep -q '^passwordauthentication yes$'; then
+    echo -e "${RED}[ERROR] OpenSSH no quedó configurado para aceptar contraseñas.${NC}"
+    exit 1
+fi
+systemctl enable ssh && systemctl restart ssh || {
+    echo -e "${RED}[ERROR] No se pudo reiniciar OpenSSH con la configuración nueva.${NC}"
+    exit 1
+}
 
 # Firewall (Lógica Blueblue: Puertos específicos + UDP Custom abierto)
 echo -e "${YELLOW}[2.5/10] Configurando Firewall (IPtables/UFW)...${NC}"
@@ -194,11 +203,22 @@ echo "y" | ufw enable > /dev/null 2>&1
 
 echo -e "${YELLOW}[3/10] Compilando Dropbear 2019.78...${NC}"
 cd /root
-wget -q https://matt.ucc.asn.au/dropbear/releases/dropbear-2019.78.tar.bz2
-tar xjf dropbear-2019.78.tar.bz2
-cd dropbear-2019.78
-./configure > /dev/null 2>&1
-make > /dev/null 2>&1 && make install > /dev/null 2>&1
+if ! wget -q https://matt.ucc.asn.au/dropbear/releases/dropbear-2019.78.tar.bz2; then
+    echo -e "${RED}[ERROR] No se pudo descargar Dropbear.${NC}"
+    exit 1
+fi
+if ! tar -xjf dropbear-2019.78.tar.bz2 || ! cd dropbear-2019.78; then
+    echo -e "${RED}[ERROR] No se pudo extraer Dropbear. Comprueba que bzip2 esté instalado.${NC}"
+    exit 1
+fi
+if ! ./configure || ! make -j"$(nproc)" || ! make install; then
+    echo -e "${RED}[ERROR] Falló la compilación o instalación de Dropbear.${NC}"
+    exit 1
+fi
+if [[ ! -x /usr/local/sbin/dropbear || ! -x /usr/local/sbin/dropbearkey ]]; then
+    echo -e "${RED}[ERROR] No se encontraron los ejecutables instalados de Dropbear.${NC}"
+    exit 1
+fi
 ln -sf /usr/local/sbin/dropbear /usr/sbin/dropbear
 
 mkdir -p /etc/dropbear
@@ -216,11 +236,15 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 EOF
-systemctl daemon-reload && systemctl enable dropbear && systemctl restart dropbear
+systemctl daemon-reload && systemctl enable dropbear && systemctl restart dropbear || {
+    echo -e "${RED}[ERROR] Dropbear no pudo iniciar. Revisa: systemctl status dropbear${NC}"
+    exit 1
+}
 /usr/local/sbin/dropbear -p 143 -W 65536
 
 echo -e "${YELLOW}[4/10] Instalando Stunnel4...${NC}"
 apt install -y stunnel4
+systemctl stop stunnel4 2>/dev/null || true
 mkdir -p /etc/stunnel
 openssl req -new -newkey rsa:2048 -days 3650 -nodes -x509 \
     -subj "/C=ID/ST=Jakarta/O=OXGI/CN=localhost" \
@@ -244,8 +268,10 @@ cat > /etc/default/stunnel4 << 'EOF'
 ENABLED=1
 FILES="/etc/stunnel/*.conf"
 EOF
-pkill -9 stunnel4 || true; sleep 2
-systemctl enable stunnel4 && systemctl restart stunnel4
+systemctl enable stunnel4 && systemctl restart stunnel4 || {
+    echo -e "${RED}[ERROR] Stunnel4 no pudo iniciar. Comprueba si los puertos 447 y 777 ya están ocupados.${NC}"
+    exit 1
+}
 
 echo -e "${YELLOW}[5/10] Instalando BadVPN UDPGW (7100, 7200, 7300)...${NC}"
 mkdir -p /root/badvpn && cd /root/badvpn
@@ -334,16 +360,30 @@ server { listen 81; server_name 127.0.0.1 localhost; root /home/vps/public_html;
 EOF
 ln -sf /etc/nginx/sites-available/oxgi /etc/nginx/sites-enabled/
 rm -f /etc/nginx/sites-enabled/default
-nginx -t > /dev/null 2>&1 && systemctl restart nginx
 
 echo -e "${YELLOW}[9/10] Instalando SSL...${NC}"
-systemctl stop nginx
-if ! certbot certonly --standalone -d "$DOMAIN" --non-interactive --agree-tos --email "admin@${DOMAIN}"; then
+systemctl stop nginx || {
+    echo -e "${RED}[ERROR] No se pudo detener Nginx para liberar el puerto 80.${NC}"
+    exit 1
+}
+if ! certbot certonly --standalone --cert-name "$DOMAIN" -d "$DOMAIN" --non-interactive --agree-tos --email "admin@${DOMAIN}"; then
     echo -e "${RED}[ERROR] No se pudo emitir el certificado para ${DOMAIN}. Verifica DNS y puertos 80/443.${NC}"
     exit 1
 fi
+if [[ ! -s "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" || ! -s "/etc/letsencrypt/live/${DOMAIN}/privkey.pem" ]]; then
+    echo -e "${RED}[ERROR] No se encontraron los archivos del certificado para ${DOMAIN}.${NC}"
+    exit 1
+fi
 nginx -t || { echo -e "${RED}[ERROR] Configuración Nginx inválida.${NC}"; exit 1; }
-systemctl enable --now nginx
+if [[ ! -s "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" || ! -s "/etc/letsencrypt/live/${DOMAIN}/privkey.pem" ]]; then
+    systemctl start nginx >/dev/null 2>&1 || true
+    echo -e "${RED}[ERROR] No se encontraron los archivos del certificado para ${DOMAIN}.${NC}"
+    exit 1
+fi
+systemctl enable --now nginx || {
+    echo -e "${RED}[ERROR] El certificado se emitió, pero Nginx no pudo iniciar.${NC}"
+    exit 1
+}
 
 echo -e "${YELLOW}[10/10] Creando módulos OXGI...${NC}"
 cat > /etc/fail2ban/jail.local << 'EOF'
@@ -361,9 +401,9 @@ systemctl enable fail2ban && systemctl restart fail2ban
 cat > /usr/local/oxgi/modules/menu-ui.sh << 'EOFUI'
 #!/bin/bash
 OXGI_LOGO="OXGI - VPS"
-OXGI_LOGO_LINE_1='  ___  __  __  ____ ___       __   __ ____  _____'
-OXGI_LOGO_LINE_2=' / _ \ \/ / / ___|_ \_|       \ \ / /|  _ \|  ___|'
-OXGI_LOGO_LINE_3='| | | | \  / | |  _ | |   ___   \ V / | |_) |___ \'
+OXGI_LOGO_LINE_1='  ___  __  __  ____ ___       ___   ___   ____  _______'
+OXGI_LOGO_LINE_2=' / _ \ \/ / / ___|_ \_|       \ \  /  /  |  _ \ |  ___|'
+OXGI_LOGO_LINE_3='| | | | \  / | |  _ | |   ___  \  V  /   | |_)  |___ \'
 OXGI_LOGO_LINE_4='| |_| | /  \ | |_| || |  |___|   | |  |  __/ ___) |'
 OXGI_LOGO_LINE_5=' \___/ /_/ \_\ \____|___|          |_|  |_|   |____/'
 OXGI_COLOR_RESET=$'\033[0m'
@@ -400,6 +440,7 @@ ui_menu_item() { printf '%b[%02d]%b  %s\n' "$OXGI_COLOR_CYAN" "$1" "$OXGI_COLOR_
 ui_menu_exit() { printf '\n%b[%02d]%b  %s\n' "$OXGI_COLOR_RED" "$1" "$OXGI_COLOR_RESET" "$2"; }
 ui_menu_prompt() { read -r -p "${1:-Option}: " REPLY; }
 EOFUI
+install -m 0644 "$SCRIPT_DIR/modules/menu-ui.sh" /usr/local/oxgi/modules/menu-ui.sh
 chmod 0644 /usr/local/oxgi/modules/menu-ui.sh
 
 install -m 0755 "$SCRIPT_DIR/oxgi.sh" /usr/local/oxgi/modules/oxgi.sh
@@ -418,7 +459,7 @@ DB="/etc/oxgi/v2ray.db"
 mkdir -p /etc/oxgi && touch "$DB"
 
 add_vmess() {
-    clear; echo -e "${CYAN}VMESS${NC}\n"
+    ui_menu_start "CREAR VMESS"
     read -p "Nombre: " name; [[ -z "$name" ]] && return
     read -p "Días: " days; [[ ! "$days" =~ ^[0-9]+$ ]] && return
     exp=$(date -d "+$days days" +"%Y-%m-%d")
@@ -434,7 +475,7 @@ add_vmess() {
 }
 
 add_vless() {
-    clear; echo -e "${CYAN}VLESS${NC}\n"
+    ui_menu_start "CREAR VLESS"
     read -p "Nombre: " name; [[ -z "$name" ]] && return
     read -p "Días: " days; [[ ! "$days" =~ ^[0-9]+$ ]] && return
     exp=$(date -d "+$days days" +"%Y-%m-%d")
@@ -445,7 +486,7 @@ add_vless() {
 }
 
 add_trojan() {
-    clear; echo -e "${CYAN}TROJAN${NC}\n"
+    ui_menu_start "CREAR TROJAN"
     read -p "Nombre: " name; [[ -z "$name" ]] && return
     read -p "Días: " days; [[ ! "$days" =~ ^[0-9]+$ ]] && return
     exp=$(date -d "+$days days" +"%Y-%m-%d")
@@ -456,7 +497,7 @@ add_trojan() {
 }
 
 add_ss() {
-    clear; echo -e "${CYAN}SHADOWSOCKS${NC}\n"
+    ui_menu_start "CREAR SHADOWSOCKS"
     read -p "Nombre: " name; [[ -z "$name" ]] && return
     read -p "Días: " days; [[ ! "$days" =~ ^[0-9]+$ ]] && return
     exp=$(date -d "+$days days" +"%Y-%m-%d")
@@ -468,7 +509,7 @@ add_ss() {
 }
 
 lista() {
-    clear; echo -e "${CYAN}V2RAY USERS${NC}\n"
+    ui_menu_start "USUARIOS V2RAY"
     [[ ! -s "$DB" ]] && { echo "Sin usuarios"; read -p "ENTER"; return; }
     printf "%-15s %-15s %-20s\n" "USER" "TYPE" "EXPIRA"
     while IFS=':' read -r n u t e; do printf "%-15s %-15s %-20s\n" "$n" "$t" "$e"; done < "$DB"
@@ -476,8 +517,13 @@ lista() {
 }
 
 while true; do
-    clear; echo -e "${CYAN}V2RAY MANAGER${NC}\n"
-    echo "[1] VMESS [2] VLESS [3] TROJAN [4] Shadowsocks [5] Lista [0] Salir"
+    ui_menu_start "ADMINISTRAR V2RAY"
+    ui_menu_item 1 "Crear VMess"
+    ui_menu_item 2 "Crear VLess"
+    ui_menu_item 3 "Crear Trojan"
+    ui_menu_item 4 "Crear Shadowsocks"
+    ui_menu_item 5 "Listar usuarios"
+    ui_menu_exit 0 "Volver"
     read -p "Opción: " o
     case $o in 1) add_vmess;; 2) add_vless;; 3) add_trojan;; 4) add_ss;; 5) lista;; 0) exit 0;; esac
 done
@@ -489,8 +535,13 @@ cat > /usr/local/oxgi/modules/nginx.sh << 'EOFNGINX'
 RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
 source /usr/local/oxgi/modules/menu-ui.sh
 while true; do
-    clear; echo -e "${GREEN}NGINX MANAGER${NC}\n"
-    echo "[1] Restart [2] Stop [3] Start [4] Status [5] Test [0] Exit"
+    ui_menu_start "ADMINISTRAR NGINX"
+    ui_menu_item 1 "Reiniciar servicio"
+    ui_menu_item 2 "Detener servicio"
+    ui_menu_item 3 "Iniciar servicio"
+    ui_menu_item 4 "Ver estado"
+    ui_menu_item 5 "Validar configuración"
+    ui_menu_exit 0 "Volver"
     read -p "Option: " o
     case $o in
         1) systemctl restart nginx; echo "Done"; read -p "ENTER";;
@@ -509,8 +560,13 @@ cat > /usr/local/oxgi/modules/websocket.sh << 'EOFWSMOD'
 RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
 source /usr/local/oxgi/modules/menu-ui.sh
 while true; do
-    clear; echo -e "${GREEN}WEBSOCKET MANAGER${NC}\n"
-    echo "[1] Restart [2] Stop [3] Start [4] Status [5] Logs [0] Exit"
+    ui_menu_start "ADMINISTRAR WEBSOCKET"
+    ui_menu_item 1 "Reiniciar servicio"
+    ui_menu_item 2 "Detener servicio"
+    ui_menu_item 3 "Iniciar servicio"
+    ui_menu_item 4 "Ver estado"
+    ui_menu_item 5 "Ver registros"
+    ui_menu_exit 0 "Volver"
     read -p "Option: " o
     case $o in
         1) systemctl restart ws-stunnel; echo "Done"; read -p "ENTER";;

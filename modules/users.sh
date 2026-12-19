@@ -5,6 +5,73 @@ source "$SCRIPT_DIR/menu-ui.sh"
 DB="/etc/oxgi/ssh_users.db"
 mkdir -p /etc/oxgi
 touch "$DB"
+DOMAIN=$(cat /etc/oxgi/domain.conf 2>/dev/null || true)
+
+show_connection_formats() {
+    local user="$1" password="$2" ip address label
+    ip=$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk 'NR == 1 {print $1}')
+
+    echo ""
+    echo "Formato HTTP Custom (Host:Puerto@Usuario:Contraseña):"
+    for address in "$DOMAIN" "$ip"; do
+        [[ -n "$address" ]] || continue
+        [[ "$address" == "$DOMAIN" ]] && label="Dominio" || label="IP"
+        printf '%s:22@%s:%s  (%s, OpenSSH)\n' "$address" "$user" "$password" "$label"
+        printf '%s:80@%s:%s  (%s, SSH WebSocket)\n' "$address" "$user" "$password" "$label"
+        printf '%s:443@%s:%s  (%s, SSH SSL WebSocket)\n' "$address" "$user" "$password" "$label"
+    done
+}
+
+service_state() {
+    if systemctl is-active --quiet "$1"; then
+        printf 'ACTIVO'
+    else
+        printf 'INACTIVO'
+    fi
+}
+
+websocket_state() {
+    if systemctl is-active --quiet nginx && systemctl is-active --quiet ws-stunnel; then
+        printf 'ACTIVO'
+    else
+        printf 'INACTIVO'
+    fi
+}
+
+show_created_user() {
+    local user="$1" password="$2" expiry="$3" devices="$4"
+    local ip
+    ip=$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk 'NR == 1 {print $1}')
+
+    ui_menu_start "USUARIO CREADO"
+    printf 'Dominio: %s\n' "${DOMAIN:-No configurado}"
+    printf 'IP: %s\n' "${ip:-No disponible}"
+    printf 'Usuario: %s\n' "$user"
+    printf 'Contrasena: %s\n' "$password"
+    printf 'Vence: %s\n' "$expiry"
+    printf 'Maximo configurado de conexiones/dispositivos: %s\n' "$devices"
+
+    echo ""
+    echo "Credenciales HTTP Custom (Host:Puerto@Usuario:Contrasena):"
+    printf '%s:22@%s:%s (OpenSSH)\n' "${DOMAIN:-DOMINIO}" "$user" "$password"
+    printf '%s:80@%s:%s (SSH WebSocket)\n' "${DOMAIN:-DOMINIO}" "$user" "$password"
+    printf '%s:443@%s:%s (SSH SSL WebSocket)\n' "${DOMAIN:-DOMINIO}" "$user" "$password"
+    if [[ -n "$ip" && "$ip" != "$DOMAIN" ]]; then
+        printf '%s:22@%s:%s (OpenSSH, IP)\n' "$ip" "$user" "$password"
+        printf '%s:80@%s:%s (SSH WebSocket, IP)\n' "$ip" "$user" "$password"
+        printf '%s:443@%s:%s (SSH SSL WebSocket, IP)\n' "$ip" "$user" "$password"
+    fi
+
+    echo ""
+    echo "Servicios y puertos:"
+    printf 'OpenSSH                 22/tcp       %s\n' "$(service_state ssh)"
+    printf 'SSH WebSocket           80/tcp       %s\n' "$(websocket_state)"
+    printf 'SSH SSL WebSocket       443/tcp      %s\n' "$(websocket_state)"
+    printf 'Nginx                   81/tcp       %s\n' "$(service_state nginx)"
+    printf 'BadVPN UDPGW            7100/udp     %s\n' "$(service_state badvpn-7100)"
+    printf 'BadVPN UDPGW            7200/udp     %s\n' "$(service_state badvpn-7200)"
+    printf 'BadVPN UDPGW            7300/udp     %s\n' "$(service_state badvpn-7300)"
+}
 
 read_user_record() {
     local target="$1" name created rest
@@ -100,7 +167,7 @@ create_user() {
     printf '%s:%s:%s:%s\n' "$user" "$(date +%s)" "$expiry" "$devices" >> "$DB"
     chmod 600 "$DB"
     echo -e "\n${GREEN}Usuario creado.${NC}"
-    echo "Usuario: $user | Contraseña: $password | Expira: $expiry | Dispositivos: $devices"
+    show_created_user "$user" "$password" "$expiry" "$devices"
     read -r -p "ENTER para continuar..."
 }
 
