@@ -2,7 +2,7 @@
 
 # Shared OXGI VPS logo and terminal palette.
 OXGI_LOGO="OXGI - VPS"
-OXGI_LOGO_LINE_1='  ___  __  __  ____ ___       ___   __  ____     _____'
+OXGI_LOGO_LINE_1='  ___  __  __  ____ ___       ___   ___   ____  _______'
 OXGI_LOGO_LINE_2=' / _ \ \/ / / ___|_ \_|       \ \  /  /  |  _ \ |  ___|'
 OXGI_LOGO_LINE_3='| | | | \  / | |  _ | |   ___  \  V  /   | |_)  |___ \'
 OXGI_LOGO_LINE_4='| |_| | /  \ | |_| || |  |___|  \   /    |  __/  ___) |'

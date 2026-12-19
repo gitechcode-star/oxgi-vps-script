@@ -13,9 +13,19 @@ Panel de administración para servicios de VPS, desarrollado en Bash. Permite ge
 - Reinicio de la VPS desde el menú, con confirmación explícita.
 - Entrada automática al menú al finalizar la instalación.
 
+### Puertos y protocolos principales
+
+| Servicio | Puerto | Protocolo | Uso |
+| --- | ---: | --- | --- |
+| OpenSSH | 22 | TCP | Acceso SSH |
+| Nginx | 81 | TCP | Panel web local |
+| SSH WebSocket | 80 | TCP | HTTP Custom sin TLS |
+| SSH SSL WebSocket | 443 | TCP | HTTP Custom con TLS |
+| BadVPN UDPGW | 7100, 7200, 7300 | UDP | Reenvío UDP para clientes compatibles |
+
 ## Requisitos
 
-- VPS con Debian o Ubuntu y acceso de administrador (`root` o `sudo`).
+- VPS con Ubuntu Server 20.04, 22.04, 24.04 o 26.04, o Debian, y acceso de administrador (`root` o `sudo`).
 - Dominio con un registro DNS **A** apuntando a la dirección IPv4 pública de la VPS.
 - Puertos 80 y 443 accesibles durante la instalación para emitir el certificado SSL.
 - Conexión a Internet.
@@ -41,7 +51,16 @@ sudo oxgi
 
 ## Actualizar
 
-Para aplicar la versión publicada más reciente, descarga y ejecuta de nuevo el instalador con los comandos de la sección [Instalación](#instalación).
+Para actualizar los archivos instalados y volver a aplicar las rutas y configuraciones del script, descarga la versión publicada más reciente y ejecuta de nuevo el instalador:
+
+```bash
+TMP_DIR="$(mktemp -d)"
+curl -fsSL https://github.com/gitechcode-star/oxgi-vps-script/archive/refs/heads/main.tar.gz \
+  | tar -xz --strip-components=1 -C "$TMP_DIR"
+sudo bash "$TMP_DIR/install.sh"
+```
+
+El instalador vuelve a copiar los módulos a `/usr/local/oxgi/modules/` y actualiza el comando `oxgi` en `/usr/local/bin/oxgi`.
 
 > **Antes de actualizar:** la instalación completa vuelve a configurar el firewall y genera un UUID nuevo para Xray/V2Ray. Los perfiles existentes pueden dejar de funcionar y las reglas personalizadas del firewall pueden perderse.
 

@@ -53,6 +53,25 @@ echo -e "${CYAN}╔════════════════════�
 echo -e "${CYAN}║      ${GREEN}OXGI VPS INSTALLER${NC}${CYAN}                  ${NC}"
 echo -e "${CYAN}╚════════════════════════════════════════════╝${NC}"
 
+# Supported base systems: requested Ubuntu releases and existing Debian support.
+if [[ ! -r /etc/os-release ]]; then
+    echo -e "${RED}[ERROR] No se pudo identificar el sistema operativo.${NC}"
+    exit 1
+fi
+. /etc/os-release
+if [[ "${ID:-}" == "ubuntu" ]]; then
+    case "${VERSION_ID:-}" in
+        20.04|22.04|24.04|26.04) ;;
+        *)
+            echo -e "${RED}[ERROR] Ubuntu ${VERSION_ID:-desconocido} no está soportado. Usa Ubuntu 20.04, 22.04, 24.04 o 26.04.${NC}"
+            exit 1
+            ;;
+    esac
+elif [[ "${ID:-}" != "debian" ]]; then
+    echo -e "${RED}[ERROR] Sistema no soportado: ${PRETTY_NAME:-desconocido}. Usa Ubuntu 20.04, 22.04, 24.04, 26.04 o Debian.${NC}"
+    exit 1
+fi
+
 get_vps_ipv4() {
     local address=""
     if command -v curl >/dev/null 2>&1; then
@@ -167,10 +186,10 @@ ufw allow 143/tcp
 ufw allow 447/tcp
 ufw allow 777/tcp
 ufw allow 81/tcp
-ufw allow 7100:7300/tcp
-ufw allow 7100:7300/udp
+ufw allow 7100/udp
+ufw allow 7200/udp
+ufw allow 7300/udp
 # UDP Custom: Rango completo abierto para que la app cliente pueda enviar UDP crudo
-ufw allow 1:65535/udp > /dev/null 2>&1
 echo "y" | ufw enable > /dev/null 2>&1
 
 echo -e "${YELLOW}[3/10] Compilando Dropbear 2019.78...${NC}"
@@ -228,7 +247,7 @@ EOF
 pkill -9 stunnel4 || true; sleep 2
 systemctl enable stunnel4 && systemctl restart stunnel4
 
-echo -e "${YELLOW}[5/10] Instalando BadVPN (7100, 7200, 7300)...${NC}"
+echo -e "${YELLOW}[5/10] Instalando BadVPN UDPGW (7100, 7200, 7300)...${NC}"
 mkdir -p /root/badvpn && cd /root/badvpn
 if [[ ! -f "/usr/bin/badvpn-udpgw" ]]; then
     git clone https://github.com/ambrop72/badvpn.git . > /dev/null 2>&1
@@ -242,7 +261,7 @@ for PORT in 7100 7200 7300; do
 [Unit]
 Description=BadVPN UDPGW ${PORT}
 [Service]
-ExecStart=/usr/bin/badvpn-udpgw --listen-addr 127.0.0.1:${PORT} --max-clients 1000 --max-connections-for-client 10
+    ExecStart=/usr/bin/badvpn-udpgw --listen-addr 0.0.0.0:${PORT} --max-clients 1000 --max-connections-for-client 10
 Restart=on-failure
 [Install]
 WantedBy=multi-user.target
@@ -509,10 +528,9 @@ clear
 echo -e "${GREEN}══════════════════════════════════════════╗${NC}"
 echo -e "${GREEN}   INSTALACIÓN COMPLETADA${NC}"
 echo -e "${GREEN}══════════════════════════════════════════╝${NC}"
-echo -e "SSH: ${GREEN}22${NC} | WS: ${GREEN}80,443${NC} | Dropbear: ${GREEN}109,143${NC}"
-echo -e "Stunnel: ${GREEN}447,777${NC} | BadVPN: ${GREEN}7100-7300${NC}"
-echo -e "UDP Custom: ${GREEN}1-65535${NC} | Nginx: ${GREEN}81${NC}"
-echo -e "WebSocket: ${GREEN}2090${NC}"
+echo -e "OpenSSH: ${GREEN}22/tcp${NC} | SSH WebSocket: ${GREEN}80/tcp${NC} | SSH SSL WebSocket: ${GREEN}443/tcp${NC}"
+echo -e "Nginx: ${GREEN}81/tcp${NC} | BadVPN UDPGW: ${GREEN}7100, 7200, 7300/udp${NC}"
+echo -e "Puertos adicionales: Dropbear ${GREEN}109,143/tcp${NC} | Stunnel ${GREEN}447,777/tcp${NC}"
 echo ""
 echo -e "${YELLOW}Ejecuta:${NC} ${GREEN}oxgi${NC}"
 echo -e "${YELLOW}Puedes reiniciar la VPS desde la opción 9 del menú principal.${NC}"
