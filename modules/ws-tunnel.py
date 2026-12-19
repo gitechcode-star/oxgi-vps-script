@@ -96,13 +96,20 @@ class Client(threading.Thread):
             return
 
         header_block = bytes(request[:boundary]).decode("latin-1")
+        request_line = header_block.split("\r\n", 1)[0]
         headers = {}
         for line in header_block.split("\r\n")[1:]:
             if ":" in line:
                 name, value = line.split(":", 1)
                 headers[name.strip().lower()] = value.strip()
         key = headers.get("sec-websocket-key")
-        if headers.get("upgrade", "").lower() != "websocket" or not key:
+        connection_tokens = {
+            token.strip().lower()
+            for token in headers.get("connection", "").split(",")
+        }
+        if (not request_line.startswith("GET ")
+                or headers.get("upgrade", "").lower() != "websocket"
+                or "upgrade" not in connection_tokens):
             self.client.sendall(b"HTTP/1.1 400 Bad WebSocket Request\r\nConnection: close\r\n\r\n")
             return
 
@@ -117,13 +124,35 @@ class Client(threading.Thread):
 
         self.ssh = socket.create_connection((SSH_HOST, SSH_PORT), timeout=10)
         self.ssh.settimeout(None)
-        accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode("ascii")).digest())
-        response = (b"HTTP/1.1 101 Switching Protocols\r\n"
-                    b"Upgrade: websocket\r\nConnection: Upgrade\r\n"
-                    b"Sec-WebSocket-Accept: " + accept + b"\r\n\r\n")
+        if key:
+            accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode("ascii")).digest())
+            response = (b"HTTP/1.1 101 Switching Protocols\r\n"
+                        b"Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                        b"Sec-WebSocket-Accept: " + accept + b"\r\n\r\n")
+        else:
+            # HTTP Custom's payload may request Upgrade without a WebSocket key.
+            # In that legacy mode, carry the SSH stream as raw TCP after the 101.
+            response = (b"HTTP/1.1 101 Switching Protocols\r\n"
+                        b"Upgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
         self.client.sendall(response)
 
         incoming = bytearray(request[boundary + 4:])
+        if not key:
+            if incoming:
+                self.ssh.sendall(incoming)
+            while True:
+                readable, _, exceptional = select.select(
+                    [self.client, self.ssh], [], [self.client, self.ssh]
+                )
+                if exceptional:
+                    return
+                for sock in readable:
+                    data = sock.recv(65536)
+                    if not data:
+                        return
+                    destination = self.ssh if sock is self.client else self.client
+                    destination.sendall(data)
+            
         fragments = bytearray()
         while True:
             readable, _, exceptional = select.select([self.client, self.ssh], [], [self.client, self.ssh])

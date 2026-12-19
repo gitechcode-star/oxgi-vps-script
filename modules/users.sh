@@ -107,25 +107,14 @@ save_user_record() {
 }
 
 ask_duration() {
-    local unit amount multiplier
-    echo "Unidades: [1] Minutos  [2] Horas  [3] Días  [4] Meses  [5] Años"
-    read -r -p "Unidad: " unit
-    case "$unit" in
-        1) multiplier=60 ;;
-        2) multiplier=3600 ;;
-        3) multiplier=86400 ;;
-        4) multiplier=2592000 ;;
-        5) multiplier=31536000 ;;
-        *) echo -e "${RED}Unidad no válida.${NC}"; return 1 ;;
-    esac
-    read -r -p "Cantidad: " amount
-    if [[ ! "$amount" =~ ^[1-9][0-9]*$ ]]; then
-        echo -e "${RED}Ingresa una cantidad mayor que cero.${NC}"
+    local days
+    read -r -p "Dias de vigencia: " days
+    if [[ ! "$days" =~ ^[1-9][0-9]*$ ]]; then
+        echo -e "${RED}Ingresa una cantidad de dias mayor que cero.${NC}"
         return 1
     fi
-    DURATION_SECONDS=$((amount * multiplier))
+    DURATION_SECONDS=$((days * 86400))
 }
-
 create_user() {
     ui_menu_start "CREAR USUARIO SSH"
     local user password devices expiry exp_day
