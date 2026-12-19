@@ -105,21 +105,33 @@ class Client(threading.Thread):
 
         header_block = bytes(request[:boundary]).decode("latin-1")
         request_line = header_block.split("\r\n", 1)[0]
+        request_parts = request_line.split()
         headers = {}
         for line in header_block.split("\r\n")[1:]:
             if ":" in line:
                 name, value = line.split(":", 1)
                 headers[name.strip().lower()] = value.strip()
         key = headers.get("sec-websocket-key")
+        upgrade_tokens = {
+            token.strip().lower()
+            for token in headers.get("upgrade", "").split(",")
+        }
         connection_tokens = {
             token.strip().lower()
             for token in headers.get("connection", "").split(",")
         }
-        if (not request_line.startswith("GET ")
-                or headers.get("upgrade", "").lower() != "websocket"
-                or "upgrade" not in connection_tokens):
-            self.client.sendall(b"HTTP/1.1 400 Bad WebSocket Request\r\nConnection: close\r\n\r\n")
+        # Payload clients use many request targets and header combinations. The
+        # gateway only needs a valid HTTP request line; switch to framed WebSocket
+        # mode when the client actually supplies a complete WebSocket handshake.
+        if len(request_parts) != 3 or request_parts[0].upper() != "GET":
+            self.client.sendall(b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n")
             return
+
+        websocket_mode = (
+            bool(key)
+            and "websocket" in upgrade_tokens
+            and "upgrade" in connection_tokens
+        )
 
         target = headers.get("x-real-host", f"{SSH_HOST}:{SSH_PORT}")
         try:
@@ -133,7 +145,7 @@ class Client(threading.Thread):
         self.ssh = socket.create_connection((SSH_HOST, SSH_PORT), timeout=10)
         self.ssh.settimeout(None)
         self._tune_socket(self.ssh)
-        if key:
+        if websocket_mode:
             accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode("ascii")).digest())
             response = (b"HTTP/1.1 101 Switching Protocols\r\n"
                         b"Upgrade: websocket\r\nConnection: Upgrade\r\n"
@@ -146,7 +158,7 @@ class Client(threading.Thread):
         self.client.sendall(response)
 
         incoming = bytearray(request[boundary + 4:])
-        if not key:
+        if not websocket_mode:
             if incoming:
                 self.ssh.sendall(incoming)
             while True:

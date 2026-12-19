@@ -53,13 +53,13 @@ sudo oxgi
 
 En la conexión SSH usa el dominio o la IP pública con el puerto `80` (WebSocket) o `443` (SSL WebSocket), seguido del usuario y la contraseña creados en OXGI. Si conectas por IP al puerto `443`, configura **SNI/SSL** con el dominio instalado en la VPS para que coincida con el certificado. El campo `Host` del payload puede ser ese mismo dominio.
 
-Payload recomendado:
+Payload básico compatible:
 
 ```text
-GET / HTTP/1.1[crlf]Host: TU_DOMINIO[crlf]Connection: Upgrade[crlf]Upgrade: websocket[crlf][crlf]
+GET / HTTP/1.1[crlf]Host: TU_DOMINIO[crlf][crlf]
 ```
 
-Sustituye `TU_DOMINIO` por el dominio configurado en la instalación. HTTP Custom debe convertir cada `[crlf]` en un salto CRLF. Usa `HTTP/1.1`: `HTTP/1.3` no es una versión válida y Nginx rechaza la petición antes de que llegue al servicio SSH WebSocket.
+Sustituye `TU_DOMINIO` por el dominio configurado en la instalación. HTTP Custom debe convertir cada `[crlf]` en un salto CRLF. El puente acepta solicitudes `GET` con distintos paths y combinaciones de cabeceras. Para negociar WebSocket estándar, añade `Connection: Upgrade` y `Upgrade: websocket`; sin ellas usa un flujo TCP directo hacia SSH. La solicitud debe seguir siendo HTTP válida para que Nginx la procese; por ejemplo, `HTTP/1.3` no es una versión válida.
 
 ## Actualizar
 
