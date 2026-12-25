@@ -62,7 +62,7 @@ Sustituye `TU_DOMINIO` por el dominio configurado. El cliente debe convertir cad
 
 ## Actualizar
 
-Puedes actualizar desde el panel `oxgi`, en la opcion **[10] Actualizar OXGI y aplicar SSL/puertos**. Ese actualizador descarga la version publicada y ejecuta el instalador en modo actualizacion; reconfigura los servicios y valida/renueva el certificado SSL.
+El comando `update.sh` es el actualizador. Descarga el paquete, ejecuta `install.sh --update` y vuelve a aplicar la configuracion de servicios, puertos y certificado SSL; no agrega opciones al menu `oxgi`.
 
 ```bash
 TMP_DIR="$(mktemp -d)"

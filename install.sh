@@ -51,7 +51,7 @@ ui_logo() {
 clear() { command clear; ui_logo; }
 
 ui_menu_start() {
-    trap 'printf "\nInterrupciÃƒÂ³n cancelada; regreso al menÃƒÂº.\n"; REPLY=""' INT
+    trap 'printf "\nInterrumpido por el usuario.\n"; exit 130' INT
     local title="$1" width=52 title_length=${#1}
     local left=$(( (width - title_length) / 2 ))
     local right=$(( width - title_length - left ))
@@ -480,7 +480,7 @@ ui_logo() {
 }
 clear() { command clear; ui_logo; }
 ui_menu_start() {
-    trap 'printf "\nInterrupciÃƒÂ³n cancelada; regreso al menÃƒÂº.\n"; REPLY=""' INT
+    trap 'printf "\nInterrumpido por el usuario.\n"; exit 130' INT
     local title="$1" width=38 title_length=${#1}
     local left=$(( (width - title_length) / 2 ))
     local right=$(( width - title_length - left ))
@@ -553,7 +553,6 @@ install -m 0755 "$SCRIPT_DIR/modules/websocket.sh" /usr/local/oxgi/modules/webso
 install -m 0755 "$SCRIPT_DIR/modules/banner.sh" /usr/local/oxgi/modules/banner.sh
 install -m 0755 "$SCRIPT_DIR/modules/services.sh" /usr/local/oxgi/modules/services.sh
 install -m 0755 "$SCRIPT_DIR/modules/network.sh" /usr/local/oxgi/modules/network.sh
-install -m 0755 "$SCRIPT_DIR/modules/updater.sh" /usr/local/oxgi/modules/updater.sh
 
 clear
 printf '%b+------------------------------------------+%b\n' "$GREEN" "$NC"

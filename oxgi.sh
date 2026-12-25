@@ -131,7 +131,6 @@ while true; do
         ui_menu_item 8 "Panel al abrir terminal: ${OXGI_COLOR_RED}OFF${OXGI_COLOR_RESET}"
     fi
     ui_menu_item 9 "Aplicar/ver optimizacion de red"
-    ui_menu_item 10 "Actualizar OXGI y aplicar SSL/puertos"
     ui_menu_exit 0 "Salir"
     ui_menu_prompt "Selecciona una opcion"
     opt="$REPLY"
@@ -151,7 +150,6 @@ while true; do
             ;;
         8) toggle_auto_panel ;;
         9) bash "$MODULE_DIR/network.sh" ;;
-        10) bash "$MODULE_DIR/updater.sh" ;;
         0) clear; exit 0 ;;
         *) echo -e "${RED}Opcion no valida.${NC}"; sleep 1 ;;
     esac

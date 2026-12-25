@@ -126,7 +126,7 @@ clear() {
 }
 
 ui_menu_start() {
-    trap 'printf "\\nInterruption canceled; returning to menu.\\n"; REPLY=""' INT
+    trap 'printf "\\nInterrumpido por el usuario.\\n"; exit 130' INT
     local title="$1" width=$OXGI_MENU_WIDTH title_length=${#1}
     local left=$(( (width - title_length) / 2 ))
     local right=$(( width - title_length - left ))
