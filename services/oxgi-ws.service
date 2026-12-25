@@ -1,0 +1,17 @@
+[Unit]
+Description=OXGI OpenSSH over WebSocket gateway
+After=network.target ssh.service
+Wants=ssh.service
+
+[Service]
+Type=simple
+User=root
+LimitNOFILE=65535
+ExecStart=/usr/local/bin/ws-stunnel
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
