@@ -194,6 +194,7 @@ fi
 
 mkdir -p /etc/oxgi /usr/local/oxgi/modules
 install -m 0644 "$SCRIPT_DIR/config/config.conf" /etc/oxgi/config.conf
+install -m 0644 "$SCRIPT_DIR/version.conf" /usr/local/oxgi/version.conf
 echo "$DOMAIN" > /etc/oxgi/domain.conf
 
 echo -e "${YELLOW}[1/9] Actualizando sistema...${NC}"
@@ -552,6 +553,7 @@ install -m 0755 "$SCRIPT_DIR/modules/websocket.sh" /usr/local/oxgi/modules/webso
 install -m 0755 "$SCRIPT_DIR/modules/banner.sh" /usr/local/oxgi/modules/banner.sh
 install -m 0755 "$SCRIPT_DIR/modules/services.sh" /usr/local/oxgi/modules/services.sh
 install -m 0755 "$SCRIPT_DIR/modules/network.sh" /usr/local/oxgi/modules/network.sh
+install -m 0755 "$SCRIPT_DIR/modules/updater.sh" /usr/local/oxgi/modules/updater.sh
 
 clear
 printf '%b+------------------------------------------+%b\n' "$GREEN" "$NC"
