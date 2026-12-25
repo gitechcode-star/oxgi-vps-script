@@ -36,7 +36,7 @@ curl -fsSL https://github.com/gitechcode-star/oxgi-vps-script/archive/refs/heads
 sudo bash "$TMP_DIR/install.sh"
 ```
 
-El instalador solicitara el dominio y configurara los servicios y el certificado SSL. Al completar el proceso, abrira el menu de OXGI automaticamente. Tambien puedes abrirlo despues con:
+El instalador solicita el dominio y obtiene un certificado publico de Let's Encrypt para ese nombre. Antes de iniciar Nginx valida que el certificado corresponda al dominio, tenga una cadena confiable y no venza en menos de 30 dias. El certificado se instala en `/etc/letsencrypt/live/TU_DOMINIO/` y Nginx lo presenta en `443/TCP`; Certbot queda habilitado para renovarlo automaticamente.
 
 ```bash
 sudo oxgi
@@ -71,7 +71,7 @@ curl -fsSL https://github.com/gitechcode-star/oxgi-vps-script/archive/refs/heads
 sudo bash "$TMP_DIR/update.sh"
 ```
 
-El modo de actualizacion vuelve a configurar los servicios y puertos de OXGI. Conserva las cuentas SSH, el dominio, los archivos del certificado y las reglas personalizadas del firewall; vuelve a agregar las reglas requeridas por OXGI. El certificado se renueva solo si vence en menos de 30 dias.
+El modo de actualizacion vuelve a configurar los servicios y puertos de OXGI. Conserva cuentas, dominio y archivos SSL; valida que el certificado coincida con el dominio y que su cadena sea confiable. Certbot renueva certificados que vencen en menos de 30 dias y vuelve a emitir los que no pasan la validacion.
 
 ## Reiniciar la VPS
 

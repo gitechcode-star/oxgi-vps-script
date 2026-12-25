@@ -386,20 +386,36 @@ rm -f /etc/nginx/sites-enabled/default
 echo -e "${YELLOW}[8/9] Instalando SSL...${NC}"
 CERTIFICATE="/etc/letsencrypt/live/${DOMAIN}/fullchain.pem"
 CERTIFICATE_KEY="/etc/letsencrypt/live/${DOMAIN}/privkey.pem"
+certificate_chain_is_trusted() {
+    openssl verify -CApath /etc/ssl/certs -untrusted "$CERTIFICATE" "$CERTIFICATE" >/dev/null 2>&1
+}
+certificate_matches_domain() {
+    openssl x509 -in "$CERTIFICATE" -noout -checkhost "$DOMAIN" >/dev/null 2>&1 &&
+        openssl x509 -in "$CERTIFICATE" -noout -checkend 0 >/dev/null 2>&1 &&
+        certificate_chain_is_trusted
+}
 if [[ -s "$CERTIFICATE" && -s "$CERTIFICATE_KEY" ]]; then
-    if openssl x509 -in "$CERTIFICATE" -noout -checkend 2592000 >/dev/null 2>&1; then
-        echo "Certificado SSL vigente por mas de 30 dias; se conserva."
+    if certificate_matches_domain && openssl x509 -in "$CERTIFICATE" -noout -checkend 2592000 >/dev/null 2>&1; then
+        echo "Certificado publico confiable, valido para ${DOMAIN} y vigente por mas de 30 dias; se conserva."
     else
-        echo "El certificado SSL vence en menos de 30 dias; se renovara."
+        echo "El certificado falta, no coincide con ${DOMAIN}, no es confiable o vence pronto; se renovara o emitira uno valido."
         systemctl stop nginx || { echo -e "${RED}[ERROR] No se pudo detener Nginx para renovar SSL.${NC}"; exit 1; }
-        if ! certbot renew --cert-name "$DOMAIN" --non-interactive; then
-            systemctl start nginx >/dev/null 2>&1 || true
-            echo -e "${RED}[ERROR] No se pudo renovar el certificado de ${DOMAIN}.${NC}"
-            exit 1
+        if certificate_matches_domain; then
+            if ! certbot renew --cert-name "$DOMAIN" --non-interactive; then
+                systemctl start nginx >/dev/null 2>&1 || true
+                echo -e "${RED}[ERROR] No se pudo renovar el certificado de ${DOMAIN}.${NC}"
+                exit 1
+            fi
+        else
+            if ! certbot certonly --standalone --force-renewal --cert-name "$DOMAIN" -d "$DOMAIN" --non-interactive --agree-tos --email "admin@${DOMAIN}"; then
+                systemctl start nginx >/dev/null 2>&1 || true
+                echo -e "${RED}[ERROR] Let's Encrypt no pudo emitir un certificado valido para ${DOMAIN}.${NC}"
+                exit 1
+            fi
         fi
     fi
 else
-    echo "No existe un certificado SSL completo para $DOMAIN; se solicitara uno."
+    echo "Solicitando a Let's Encrypt un certificado publico para ${DOMAIN}."
     systemctl stop nginx || { echo -e "${RED}[ERROR] No se pudo detener Nginx para solicitar SSL.${NC}"; exit 1; }
     if ! certbot certonly --standalone --cert-name "$DOMAIN" -d "$DOMAIN" --non-interactive --agree-tos --email "admin@${DOMAIN}"; then
         systemctl start nginx >/dev/null 2>&1 || true
@@ -407,6 +423,14 @@ else
         exit 1
     fi
 fi
+if [[ ! -s "$CERTIFICATE" || ! -s "$CERTIFICATE_KEY" ]] || \
+   ! certificate_matches_domain || \
+   ! openssl x509 -in "$CERTIFICATE" -noout -checkend 2592000 >/dev/null 2>&1; then
+    systemctl start nginx >/dev/null 2>&1 || true
+    echo -e "${RED}[ERROR] El certificado final no es confiable, no corresponde a ${DOMAIN} o vence en menos de 30 dias.${NC}"
+    exit 1
+fi
+systemctl enable --now certbot.timer >/dev/null 2>&1 || true
 nginx -t || { echo -e "${RED}[ERROR] ConfiguraciÃƒÂ³n Nginx invÃƒÂ¡lida.${NC}"; exit 1; }
 systemctl enable nginx && systemctl restart nginx || {
     echo -e "${RED}[ERROR] El certificado se emitiÃƒÂ³, pero Nginx no pudo iniciar.${NC}"
@@ -535,6 +559,7 @@ echo -e "${GREEN}   INSTALACION COMPLETADA${NC}"
 printf '%b+------------------------------------------+%b\n' "$GREEN" "$NC"
 echo -e "OpenSSH: ${GREEN}22/tcp${NC} | HTTP Custom WebSocket: ${GREEN}80/tcp${NC} | HTTP Custom SSL WebSocket: ${GREEN}443/tcp${NC}"
 echo -e "Nginx: ${GREEN}81/tcp${NC} | BadVPN UDPGW: ${GREEN}7100,7200,7300/tcp${NC}"
+echo -e "Certificado Let's Encrypt valido para ${GREEN}${DOMAIN}${NC} | renovacion automatica con Certbot"
 echo ""
 echo -e "${YELLOW}Ejecuta:${NC} ${GREEN}oxgi${NC}"
 echo -e "${YELLOW}Puedes reiniciar la VPS desde la opciÃƒÂ³n 9 del menÃƒÂº principal.${NC}"
